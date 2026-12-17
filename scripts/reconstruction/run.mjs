@@ -6,7 +6,9 @@ import { parseEvidence } from "../../dist/domain/evidence.js";
 import { retainedBrowserScenarioCaptureSchema } from "../../dist/domain/browserScenarioCapture.js";
 import { compareBrowserScenarios } from "../../dist/domain/browserScenarioDiff.js";
 import { comparePngScreenshots } from "../../dist/domain/pngVisualDiff.js";
-import { screen, transitions } from "./screen.mjs";
+import { learn, projectTrace } from "./graph.mjs";
+import { createMemory, digest } from "./memory.mjs";
+import { parseArgs } from "node:util";
 import { build } from "./project.mjs";
 
 async function load(path) {
@@ -114,20 +116,42 @@ async function compare(before, after, output) {
   return { scenario: result, pixels, review };
 }
 
-export async function reconstruct(input, output, candidate) {
+async function loadRuns(source, options, memory) {
+  const seen = new Set([source.source.evidence_id]);
+  const more = async (paths, training) => {
+    const runs = [];
+    for (const path of paths ?? []) {
+      const run = await load(path);
+      if (seen.has(run.source.evidence_id))
+        throw new Error("同じ Evidence を重複して学習・検証に使用できません。");
+      seen.add(run.source.evidence_id);
+      runs.push(projectTrace(run, training ? runs.length + 1 : 0, memory));
+    }
+    return runs;
+  };
+  return {
+    runs: [
+      projectTrace(source, 0, memory),
+      ...(await more(options.trace, true)),
+    ],
+    holdouts: await more(options.holdout, false),
+  };
+}
+
+export async function reconstruct(input, output, candidate, options = {}) {
   const source = await load(input);
   const other = candidate === undefined ? undefined : await load(candidate);
-  const steps = source.capture.steps;
-  const states = steps.map((step, i) =>
-    screen(step, steps[i + 1], source.actions?.[i]),
-  );
+  const memory = await createMemory(options);
+  const { runs, holdouts } = await loadRuns(source, options, memory);
+  const { graph, ...walkthrough } = learn(runs, holdouts);
+  const { states } = walkthrough;
   const model = {
-    version: 1,
+    version: 2,
     source: source.source,
-    states,
-    transitions: transitions(states),
+    projection_version: memory.version,
+    ...walkthrough,
     limitations: [
-      "DOM snapshots and selected inline styles only. External CSS, scripts, media, input values and canvas contents are omitted.",
+      "DOM snapshots, basic selectors and selected inline styles only. External CSS, scripts, media, input values and canvas contents are omitted.",
       "Navigation follows recorded order. Click bindings are inferred from unique simple locators. Numeric changes do not establish game rules or causality.",
       "Server logic, unobserved routes and functional equivalence are unknown.",
     ],
@@ -144,11 +168,21 @@ export async function reconstruct(input, output, candidate) {
       flag: "wx",
       mode: 0o600,
     });
-  await save("model.json", model);
+  const serialized = JSON.stringify(model) + "\n";
+  await writeFile(join(output, "model.json"), serialized, {
+    flag: "wx",
+    mode: 0o600,
+  });
+  await save("graph.json", graph);
   if (report) await save("comparison.json", report);
   await copyFile(
     new URL("./project.mjs", import.meta.url),
     join(output, "build.mjs"),
+    constants.COPYFILE_EXCL,
+  );
+  await copyFile(
+    new URL("./machine.mjs", import.meta.url),
+    join(output, "machine.mjs"),
     constants.COPYFILE_EXCL,
   );
   const checks = await build(output, model);
@@ -161,8 +195,18 @@ export async function reconstruct(input, output, candidate) {
   return {
     evidence_id: source.source.evidence_id,
     screens: states.length,
+    model_sha256: digest(serialized),
+    memory: memory.stats,
+    unique_screens: graph.screens.length,
+    ambiguous_routes: graph.routes.filter((r) => r.status === "ambiguous")
+      .length,
+    contradicted_routes: graph.routes.filter((r) => r.status === "contradicted")
+      .length,
+    hypotheses: graph.hypotheses.length,
+    holdouts: graph.validation.length,
+    graph: join(output, "graph.json"),
     dom_captured: states.filter((s) => s.dom === "captured").length,
-    click_bindings: states.filter((s) => s.clickIndex !== null).length,
+    click_bindings: states.filter((s) => s.linked).length,
     site: join(output, "site", "index.html"),
     scenario_status: report?.scenario.overall_status,
     visual_status: report
@@ -184,11 +228,29 @@ if (
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   try {
-    if (process.argv.length < 4 || process.argv.length > 5)
+    const { positionals, values } = parseArgs({
+      allowPositionals: true,
+      options: {
+        trace: { type: "string", multiple: true },
+        holdout: { type: "string", multiple: true },
+        reuse: { type: "string" },
+        sha256: { type: "string" },
+      },
+    });
+    if (positionals.length < 2 || positionals.length > 3)
       throw new Error(
         "npm run reconstruct -- <Evidence.json> <新規フォルダー> [比較用Evidence.json]",
       );
-    console.log(JSON.stringify(await reconstruct(...process.argv.slice(2))));
+    console.log(
+      JSON.stringify(
+        await reconstruct(
+          positionals[0],
+          positionals[1],
+          positionals[2],
+          values,
+        ),
+      ),
+    );
   } catch (error) {
     console.error(
       error.code === "EEXIST"
