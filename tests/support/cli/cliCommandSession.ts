@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import { withParsedStdout, type CliResult } from "./cliResult.js";
+import { runningTestDeadline } from "../runningTestDeadline.js";
 import { waitForExit } from "../process/processFixture.js";
 import {
   completeEvidenceCliArguments,
@@ -59,7 +60,7 @@ interface CliCommandSessionDependencies {
   readonly commandLimit?: number;
   /** Resident-set bytes, reported by the worker, that start a new process. */
   readonly residentLimitBytes?: number;
-  /** Optional caller-selected startup and command deadlines; unset by default. */
+  /** Override the remaining test budget for tests exercising timeout handling. */
   readonly startTimeoutMs?: number;
   readonly requestTimeoutMs?: number;
   /** Grace for EOF cleanup and each signal before escalation. */
@@ -304,17 +305,18 @@ class SharedCliProcess implements CliCommandSession {
     const id = this.#nextId;
     this.#nextId += 1;
     const result = new Promise<CliResult>((resolve, reject) => {
+      const timeoutMs = this.#requestTimeoutMs ?? runningTestDeadline();
       const timer =
-        this.#requestTimeoutMs === undefined
+        timeoutMs === undefined
           ? undefined
           : setTimeout(() => {
               this.#failTransport(
                 owner,
                 new Error(
-                  `Shared CLI command did not respond within ${String(this.#requestTimeoutMs)} ms`,
+                  `Shared CLI command did not respond within ${String(timeoutMs)} ms`,
                 ),
               );
-            }, this.#requestTimeoutMs);
+            }, timeoutMs);
       timer?.unref();
       this.#pending = { id, resolve, reject, timer };
     });
@@ -380,17 +382,18 @@ class SharedCliProcess implements CliCommandSession {
       this.#rejectReady = reject;
     });
     this.#starting = ready;
+    const timeoutMs = this.#startTimeoutMs ?? runningTestDeadline();
     const timer =
-      this.#startTimeoutMs === undefined
+      timeoutMs === undefined
         ? undefined
         : setTimeout(() => {
             this.#failTransport(
               started,
               new Error(
-                `Shared CLI worker did not become ready within ${String(this.#startTimeoutMs)} ms`,
+                `Shared CLI worker did not become ready within ${String(timeoutMs)} ms`,
               ),
             );
-          }, this.#startTimeoutMs);
+          }, timeoutMs);
     timer?.unref();
     this.#watch(started);
     if (this.#closed) {

@@ -43,11 +43,10 @@ if (!(await compiledRuntimeExists(packageRoot, runtimeFiles))) {
   process.exit(1);
 }
 
-const { closeCliResources } = await import("../../../dist/cli-runtime/cli.js");
 const { runOneShotCli } =
   await import("../../../dist/cli-runtime/cliOneShot.js");
 /** @type {Array<() => unknown>} */
-const cleanupTasks = [closeCliResources];
+const cleanupTasks = [];
 
 const writeFrame = (value) =>
   new Promise((resolveWrite, rejectWrite) => {
@@ -217,7 +216,7 @@ async function runOneShot(args) {
       setExitCode: (code) => {
         process.exitCode = code;
       },
-      // The session closes CLI resources once, after its last command.
+      // Each one-shot invocation supplies its own closer, including process resources.
       ownCliResources: (close) => {
         cleanupTasks.push(close);
       },

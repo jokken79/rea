@@ -12,6 +12,7 @@ import { closeVerifierResources } from "../../scripts/lib/verifier-cleanup.mjs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, onTestFinished } from "vitest";
 import { createMcpSchemaValidation } from "./mcpSchemaValidation.js";
+import { runningTestDeadline } from "../support/runningTestDeadline.js";
 import { createSharedMcpSession } from "../support/mcp/sharedMcpSession.js";
 import {
   applyCompleteEvidenceByDefault,
@@ -36,6 +37,12 @@ export const localToolsMcpEnvironment = (
   GHIDRA_INSTALL_DIR: process.execPath,
   ...environment,
 });
+
+// Recompute for every phase: a shared connection can outlive its first test.
+const requestDeadline = () => {
+  const timeout = runningTestDeadline();
+  return timeout === undefined ? {} : { timeout };
+};
 
 /** Start the built production server without configuring deep binary providers. */
 export async function connectLocalToolsMcp(
@@ -80,8 +87,8 @@ export async function connectLocalToolsMcp(
     // Reached only after the server closed; a failed close keeps the home.
     if (ownedHome !== undefined) await removeTestWorkspace(ownedHome.root);
   });
-  await client.connect(transport);
-  const tools = (await client.listTools()).tools;
+  await client.connect(transport, requestDeadline());
+  const tools = (await client.listTools(undefined, requestDeadline())).tools;
   // Catalog dialect/reference validity belongs to toolSchemaValidity and the
   // compact-profile catalog tests.
   // tools/list omits output schemas by default; bind each definition to its
@@ -98,6 +105,7 @@ export async function connectLocalToolsMcp(
     const response = await client.callTool(
       { name, arguments: arguments_ },
       {
+        ...requestDeadline(),
         ...options,
         ...(definition === undefined ? {} : { toolDefinition: definition }),
       },

@@ -1277,10 +1277,7 @@ const compileCacheEnvironment = () =>
     : { NODE_COMPILE_CACHE: compileCacheRoot };
 
 const runCli = async (args: readonly string[]): Promise<unknown> => {
-  cliSession ??= createCliCommandSession({
-    startTimeoutMs: 20_000,
-    requestTimeoutMs: 20_000,
-  });
+  cliSession ??= createCliCommandSession();
   const environment = Object.fromEntries(
     Object.entries({
       ...process.env,

@@ -9,6 +9,8 @@ import { javascriptApplicationAnalysisResultSchema } from "../../../src/domain/j
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import {
   cliTest,
+  cliProcessEnvironment,
+  definedCliEnvironment,
   type CliInvocation,
   type CliResult,
 } from "../../support/cli/cliFixture.js";
@@ -874,10 +876,9 @@ test("keeps a malformed JSON command's failure status and serves the next comman
   const root = await createTestTempDirectory("rea-warm-cli-status-");
   const session = createCliCommandSession();
   onTestFinished(() => session.close());
-  const environment = {
-    PATH: process.env.PATH ?? "",
-    REA_LOG_LEVEL: "silent",
-  };
+  const environment = definedCliEnvironment(
+    cliProcessEnvironment({ REA_LOG_LEVEL: "silent" }),
+  );
   const failed = await session.run(
     command(["compare-javascript-export-shapes", "{", "--json"], environment),
   );
@@ -931,10 +932,10 @@ test("closes the real JavaScript CLI worker through its resource cleanup", async
     "app.mjs": "export function current() { return 1; }\n",
   });
   const analyzed = await session.run(
-    command(["analyze-javascript-application", root, "--json"], {
-      PATH: process.env.PATH ?? "",
-      REA_LOG_LEVEL: "silent",
-    }),
+    command(
+      ["analyze-javascript-application", root, "--json"],
+      definedCliEnvironment(cliProcessEnvironment({ REA_LOG_LEVEL: "silent" })),
+    ),
   );
   expect(analyzed.exitCode, analyzed.stderr).toBe(0);
   expect(analyzed.json).toMatchObject({
