@@ -603,6 +603,9 @@ describe("production MCP doctor probe validation", () => {
       const snapshotPath = join(root, "reply.json");
       const environment = {
         PATH: process.env.PATH ?? "",
+        ...(process.platform === "win32" && process.env.SystemRoot
+          ? { SystemRoot: process.env.SystemRoot }
+          : {}),
         ...(outputProfile === undefined
           ? {}
           : { REA_MCP_OUTPUT_SCHEMA_PROFILE: outputProfile }),
@@ -868,7 +871,11 @@ describe("production MCP doctor child ownership", () => {
       // The SDK transport signaled only its direct child and reported success.
       expect(result.healthy).toBe(false);
       expect(result.checks.map(({ name }) => name)).toEqual(["transport"]);
-      expectDoctorDeadline(result.checks[0]?.detail, 60_000);
+      // On Windows the launcher can close the transport before the fake
+      // deadline fires. Both paths must still reap the owned descendant.
+      const detail = result.checks[0]?.detail;
+      if (process.platform !== "win32" || detail !== "Connection closed")
+        expectDoctorDeadline(detail, 60_000);
       await expect(waitForExit(pids.descendant)).resolves.toBeUndefined();
     },
   );
