@@ -1,11 +1,35 @@
 import { parse } from "@babel/parser";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+// These packages account for many small file reads on JSON analysis paths.
+// Keep Node builtins, native modules and asset/worker loaders external.
+const sharedDependencies = new Set([
+  "@bufbuild/protobuf",
+  "@xmldom/xmldom",
+  "plist",
+  "saxes",
+  "xmlbuilder",
+  "xmlchars",
+  "semver",
+  "stream-json",
+  "stream-chain",
+  "lossless-json",
+  "diff",
+]);
+
+const mcpDependencies = new Set([
+  "@msgpack/msgpack",
+  "entities",
+  "parse5",
+  "smol-toml",
+  "yaml",
+]);
+
 /**
- * Reduce filesystem resolution during CLI and MCP startup. Keep dependencies
- * external and original compiled worker entrypoints. Dynamic imports can split
+ * Reduce filesystem resolution during CLI and MCP startup. Keep worker
+ * entrypoints and MCP dependencies separate from the CLI bundle. Dynamic imports can split
  * into lazy chunks unless the same module is also statically reachable.
  */
 export const bundleRuntime = async (root) => {
@@ -44,10 +68,22 @@ export const bundleRuntime = async (root) => {
         ]),
       ),
       platform: "node",
-      treeshake: false,
-      external: (source) =>
-        isMetadataModule(source) ||
-        (!source.startsWith(".") && !isAbsolute(source)),
+      // Drop unused exports but retain side effects and module initialization order.
+      treeshake: directory === "mcp",
+      external: (source) => {
+        if (isMetadataModule(source)) return true;
+        if (source.startsWith(".") || isAbsolute(source)) return false;
+        // Leave UMD loaders such as jsonc-parser external: their local
+        // require calls must resolve beside the original package.
+        // Keep MCP on the SDK's external Zod instance.
+        const parts = source.split("/");
+        const name = source.startsWith("@")
+          ? parts.slice(0, 2).join("/")
+          : parts[0];
+        if (directory === "cli-runtime" && name === "zod") return false;
+        if (directory === "mcp" && mcpDependencies.has(name)) return false;
+        return !sharedDependencies.has(name);
+      },
       plugins: [
         {
           name: "preserve-compiled-module-locations",
@@ -126,14 +162,23 @@ export const bundleRuntime = async (root) => {
                 const path = relative(compiledRoot, chunk.facadeModuleId);
                 return `${path.replace(/\.js$/u, "").split(sep).join("__")}-[hash].js`;
               },
-        paths: (id) =>
-          isMetadataModule(id) ? `../${relative(compiledRoot, id)}` : id,
+        paths: (id) => {
+          if (id === "@zip.js/zip.js") return "./zip.cjs";
+          return isMetadataModule(id) ? "../" + relative(compiledRoot, id) : id;
+        },
         minifyInternalExports: directory === "mcp",
         codeSplitting: true,
         strictExecutionOrder: true,
         minify: false,
         sourcemap: false,
       });
+      // zip.js ships the same API as a standalone CommonJS bundle. Route
+      // each runtime through one instance, including its worker setup.
+      // Resolve the package at runtime so relocation and package exports work.
+      await writeFile(
+        join(compiledRoot, directory, "zip.cjs"),
+        'module.exports = require("@zip.js/zip.js");\n',
+      );
     } finally {
       await bundle.close();
     }

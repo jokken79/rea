@@ -1,5 +1,18 @@
-import { jsonPointerTokens } from "../../domain/jsonPointer.js";
-import { segmentsOf } from "../../domain/analysisView/environmentStateRules.js";
+import {
+  jsonPointerTokens,
+  jsonPointerValue,
+} from "../../domain/jsonPointer.js";
+import {
+  segmentsOf,
+  at,
+  ownMember,
+  collectionMatch,
+  decodedSegment,
+  isObject,
+  scalarText,
+  type JsonObject,
+  type StateEntity,
+} from "../../domain/analysisView/environmentStateRules.js";
 import {
   createdFields,
   documentBodyProblem,
@@ -8,7 +21,6 @@ import {
   renewUuids,
   updatedEntity,
   updatedFields,
-  valueAt,
   writtenDocument,
   writtenResponse,
   type GenerateValue,
@@ -49,16 +61,6 @@ import {
   spelledLike,
   startedSequence,
 } from "../../domain/environment/environmentStateWriteValues.js";
-import {
-  at,
-  ownMember,
-  collectionMatch,
-  decodedSegment,
-  isObject,
-  scalarText,
-  type JsonObject,
-  type StateEntity,
-} from "../../domain/analysisView/environmentStateRules.js";
 import type { AnalysisError } from "../../domain/analysisErrorBase.js";
 import type { JsonValue } from "../../domain/jsonValue.js";
 import { err, ok, type Result } from "../../domain/result.js";
@@ -155,7 +157,8 @@ const recordedObject = (
 ): JsonObject | undefined => {
   const exchange = serving.source.exchanges.get(at.ordinal);
   const body = exchange === undefined ? undefined : recordedJson(exchange);
-  const object = body === undefined ? undefined : valueAt(body, at.pointer);
+  const object =
+    body === undefined ? undefined : jsonPointerValue(body, at.pointer);
   return isObject(object) ? object : undefined;
 };
 

@@ -1,3 +1,4 @@
+import { isProgressiveProfile } from "../config/mcpToolCatalogProfile.js";
 import { readFileSync } from "node:fs";
 import {
   STDIO_DEFAULT_MAX_BUFFER_SIZE,
@@ -258,8 +259,8 @@ export const runDeferred = async (
                 },
               },
             );
-            if (config.mcpToolCatalogProfile === "hot-cold")
-              server.enableProgressiveCatalog();
+            if (isProgressiveProfile(config.mcpToolCatalogProfile))
+              server.enableProgressiveCatalog(config.mcpToolCatalogProfile);
             return server;
           });
           server.registerTransportCloseHook(requestClose);

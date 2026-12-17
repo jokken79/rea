@@ -1,15 +1,15 @@
 // A host deadline can discard the response before error remediation reaches the
 // agent. Teach that distinction at initialization, not just in returned errors.
 const RECOVERY_START =
-  "Recovery: Correct malformed arguments from the reported fields and connected schema; refresh tools/list only if stale. Do not repeat unchanged failures. A valid unresolved lookup is not an argument error or a completed reference search. Follow returned remediation for REA provider_timeout and resource errors; reuse partial Evidence. ";
+  "Recovery: Fix reported fields against the connected schema. Refresh tools/list only if stale. Never repeat unchanged failures. Unresolved valid lookups imply neither bad arguments nor exhaustive reference search. For REA provider_timeout or resource errors, follow remediation and reuse partial Evidence. ";
 const RUNTIME_SETTINGS_RECOVERY =
-  "When an error names an editable setting and bounds, call update_analysis_settings directly; inspection is optional when those facts are supplied.";
+  "Given an editable setting and bounds, call update_analysis_settings directly or inspect first.";
 const LAUNCH_SETTINGS_RECOVERY =
-  "For an editable launch setting, follow the error's restart instructions; add application to REA_MCP_TOOL_FAMILIES and restart to enable runtime settings tools.";
+  "Follow launch-setting restart guidance. Add application to REA_MCP_TOOL_FAMILIES and restart for runtime settings tools.";
 const EXPLICIT_ARGUMENT_RECOVERY =
-  " Explicit per-call arguments override runtime defaults. Change only the recommended control, then retry after work and cleanup settle. Runtime updates affect new work and do not clear cleanup blockers.";
+  " Explicit arguments override defaults. Runtime changes affect new work only, never unblock cleanup. Adjust only the recommended control and retry after work and cleanup settle.";
 const RECOVERY_END =
-  " A host timeout without a REA result is a client deadline, not proof that work or cleanup stopped; session status cannot establish completion of all target-free work. Do not replay uncertain analysis. Increase the client deadline with execution/cleanup/delivery headroom, or report the needed change (Codex: mcp_servers.<server>.tool_timeout_sec, seconds). Server analysis_timeout_ms is a separate millisecond budget and cannot fix a shorter client deadline. Keep the connection for reported cleanup retries. After a connection/startup failure, retry once only if safe or known not to have started. If it persists, ask the user to restart the MCP client; run rea doctor if REA cannot start or tools remain missing. Preserve needed Evidence before restarting REA.";
+  " Host timeout without a REA result leaves work and cleanup uncertain. Session status cannot confirm all target-free completion. Avoid uncertain replays. Raise or report the client deadline allowing execution, cleanup and delivery (Codex mcp_servers.<server>.tool_timeout_sec in seconds). Server analysis_timeout_ms (milliseconds) cannot extend it. Stay connected for cleanup retries. Retry connection/startup failure once if safe or definitely unstarted. If persistent, ask the user to restart the MCP client. Run rea doctor for startup failures or missing tools. Preserve needed Evidence before restarting REA.";
 
 /** Only direct callers to runtime settings tools when they are advertised. */
 export const recoveryInstructions = (

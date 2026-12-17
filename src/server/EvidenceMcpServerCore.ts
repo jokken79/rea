@@ -1,3 +1,4 @@
+import type { ProgressiveProfile } from "../contracts/catalog/progressiveProfile.js";
 import type { AnalysisSettings } from "../application/AnalysisSettings.js";
 import { DEFAULT_MCP_MAX_INPUT_ELEMENTS } from "../config/mcpInputBudget.js";
 import {
@@ -248,7 +249,7 @@ export class EvidenceMcpServerCore extends RequestTrackingMcpServer {
   }
 
   /** Install discovery after canonical registrations, before connecting. */
-  enableProgressiveCatalog(): void {
+  enableProgressiveCatalog(profile: ProgressiveProfile = "hot-cold"): void {
     if (this.progressiveCatalog !== undefined) return;
     const { name, ...config } = DISCOVER_TOOLS;
     // Transport discovery has no target or analysis lifecycle. Domain tools
@@ -279,6 +280,7 @@ export class EvidenceMcpServerCore extends RequestTrackingMcpServer {
         }
       },
       () => this.delivery,
+      profile,
     );
     this.discoveryTool = adapter;
     this.progressiveCatalog = catalog;

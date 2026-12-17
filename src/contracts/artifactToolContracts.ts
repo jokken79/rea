@@ -27,7 +27,7 @@ export const artifactInventoryInputSchema = z.strictObject({
   artifact_limits: artifactReaderLimitsInputSchema
     .exactOptional()
     .describe(
-      "Per-call Bun, .NET bundle, Node SEA, Godot, Android sparse image, Android vbmeta, and SWF producer admission, plus optional aggregate expanded plaintext work. Omitted fields retain existing defaults; changes apply on the next call without restart. Independent of summary/paging and MCP response limits.",
+      "Per-call limits: Bun, .NET bundle, Node SEA, Godot, Android sparse/vbmeta, SWF, total expanded plaintext. Omissions keep defaults. No restart. Independent of paging, summary and delivery.",
     ),
 });
 
@@ -36,13 +36,13 @@ export const artifactInspectionInputSchema =
     path: absoluteLocalPathStringSchema
       .exactOptional()
       .describe(
-        "Absolute path of the file or directory to inspect, independently of the open target. A directory is inventoried as a tree whose subject is its content-addressed root digest. Omit to inspect the target open_binary opened.",
+        "Absolute file/directory path. Omit for open_binary target. Directory subject: root content digest.",
       ),
     detail: analysisDetailSchema
       .unwrap()
       .optional()
       .describe(
-        "Omitted or complete returns the complete inspection Evidence. summary retains that complete Evidence in this session and returns its inspect_analysis_view summary; use normalized_result.parent_evidence_id for inventory views.",
+        "Default complete: full Evidence. summary retains it in-session. Page inventory via inspect_analysis_view with normalized_result.parent_evidence_id.",
       ),
   });
 
@@ -121,7 +121,7 @@ export const ARTIFACT_TOOL_CONTRACTS = [
   artifact(
     "inspect_artifact",
     artifactInspectionEffects,
-    "Inventory an archive, app package, directory, firmware container or supported packaged executable without running it: the path given, else the open target. A directory's subject is its content-addressed root digest; a walk a limit stops is partial and has none. Returns nested content-addressed inventory Evidence with integrity observations, unexplored branches and next probes. Default complete returns the full graph; detail summary retains it for inspect_analysis_view kind inventory using parent_evidence_id, exact paths/IDs, path globs, size order, fields and paging. Summary changes delivery, not inventory coverage. Bun/Node SEA/Deno carriers expose stored modules/assets and recorded metadata; opaque bytecode and npm snapshots are not decoded. Local Evidence can include environment-file values and certificate bytes. iNES and NES 2.0 add file-region/reconstruction facts, not mapper execution. Integrity mismatches fail unless record-and-continue explicitly retains untrusted contradictions. Supported macOS DMGs are mounted read-only. Use extract_artifact to materialize regular contents; DMGs instead need a caller-managed read-only mount.",
+    "Static archive, package, directory, firmware container or packaged executable inventory. Content-addressed graph, integrity observations, unexplored branches and next probes. Partial directory walks lack root digests. Filter inventory by path, ID, glob, size or fields. Bun/Node SEA/Deno: assets and metadata only, no opaque bytecode or npm snapshot decoding. iNES/NES 2.0: regions and reconstruction without mapper execution. Evidence may include environment values and certificates. Integrity mismatches fail unless record-and-continue retains untrusted contradictions. Supported macOS DMGs mount read-only. extract_artifact reads regular contents, requiring your own read-only DMG mount.",
     artifactInspectionInputSchema,
     { evidenceParameters: "preserve-detail" },
     "request-dependent",

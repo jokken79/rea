@@ -5,7 +5,7 @@ import {
 import { jsonControlEscapeLength } from "../jsonStringByteLength.js";
 import { viewParentIdentity } from "./viewParentIdentity.js";
 import { z } from "zod";
-import type { Evidence } from "../evidence.js";
+import { jsonPointerSyntaxProblem, jsonPointerValue } from "../jsonPointer.js";
 import { Budget } from "../budget.js";
 import { isImmutableJsonSnapshot } from "../immutableJson.js";
 import { AGENT_RESULT_BUDGET_SETTING } from "../agentResultBudget.js";
@@ -21,7 +21,13 @@ export const evidenceJsonViewRequestSchema = z.strictObject({
   kind: z
     .literal("evidence-json")
     .describe(
-      "Page the exact JSON serialization of the complete parent Evidence. Concatenating every page's text in offset order reproduces it; JSON.parse restores the retained record.",
+      "Page the exact JSON of the selected Evidence value. Join text pages in offset order before JSON.parse.",
+    ),
+  pointer: z
+    .string()
+    .exactOptional()
+    .describe(
+      "RFC 6901 JSON Pointer from the Evidence root, e.g. /normalized_result/items/0. Omit or use an empty string for the entire record.",
     ),
   offset: z
     .int()
@@ -51,7 +57,7 @@ export const EVIDENCE_JSON_CACHE_CODE_UNITS = 16 * 1024 * 1024;
 const WINDOW_MARGIN_CODE_UNITS = 2;
 
 const scanSerializedChunks = (
-  evidence: Evidence,
+  evidence: unknown,
   wholeLimit: number,
   from: number,
   to: number,
@@ -95,7 +101,7 @@ class EvidenceJsonWindow {
   #starts: readonly number[] = [];
 
   constructor(
-    evidence: Evidence,
+    evidence: object,
     private readonly initial: {
       readonly from: number;
       readonly to: number;
@@ -105,7 +111,7 @@ class EvidenceJsonWindow {
     this.#parts = jsonParts(evidence);
   }
 
-  read(evidence: Evidence, from: number, to: number): SerializedEvidenceJson {
+  read(evidence: object, from: number, to: number): SerializedEvidenceJson {
     const initial = this.initial;
     if (from >= initial.from && to <= initial.to) return initial.document;
     const { totalLength } = initial.document;
@@ -168,10 +174,14 @@ export class EvidenceJsonSerializationCache {
   }
 
   serialize(
-    evidence: Evidence,
+    evidence: unknown,
     offset: number,
     window: number,
   ): SerializedEvidenceJson {
+    const from = Math.max(0, offset - WINDOW_MARGIN_CODE_UNITS);
+    const to = offset + window + WINDOW_MARGIN_CODE_UNITS;
+    if (typeof evidence !== "object" || evidence === null)
+      return scanSerializedChunks(evidence, 0, from, to);
     const cacheable = isImmutableJsonSnapshot(evidence);
     if (cacheable) {
       const known = this.#documents.get(evidence);
@@ -181,8 +191,6 @@ export class EvidenceJsonSerializationCache {
         return known.document;
       }
     }
-    const from = Math.max(0, offset - WINDOW_MARGIN_CODE_UNITS);
-    const to = offset + window + WINDOW_MARGIN_CODE_UNITS;
     const activeWindow = this.#windows.get(evidence);
     if (activeWindow !== undefined)
       return activeWindow.read(evidence, from, to);
@@ -337,8 +345,20 @@ export const projectEvidenceJsonView = (
       "evidence-json pages a complete Evidence record; select a retained, inline or file Evidence source.",
       "kind",
     );
+  const pointer = view.pointer ?? "";
+  if (jsonPointerSyntaxProblem(pointer) !== null)
+    return invalidAnalysisView(
+      "Use an RFC 6901 pointer beginning with /, escaping ~ as ~0 and / as ~1, or an empty string for the root.",
+      "pointer",
+    );
+  const selected = jsonPointerValue(parent.evidence, pointer);
+  if (selected === undefined)
+    return invalidAnalysisView(
+      "The pointer does not resolve in the selected Evidence record. Check the record ID, member names and zero-based array indices.",
+      "pointer",
+    );
   const doc = serializations.serialize(
-    parent.evidence,
+    selected,
     view.offset,
     view.limit ?? Math.min(pageBytes, MAXIMUM_EVIDENCE_JSON_PAGE_CODE_UNITS),
   );
@@ -357,7 +377,9 @@ export const projectEvidenceJsonView = (
     text: sliceChunks(doc, start, end),
     coverage: pageViewCoverage(view.offset, end - start, doc.totalLength),
     limitations: [
-      "Pages are UTF-16 code unit ranges of the parent Evidence JSON text, not parsed records; join every page in offset order before parsing. Prefer the producer's own views to select facts.",
+      pointer !== ""
+        ? "Coverage and UTF-16 offsets refer only to the selected JSON value. Join its pages before parsing."
+        : "Pages are UTF-16 code unit ranges of the parent Evidence JSON text, not parsed records; join every page in offset order before parsing. Prefer the producer's own views to select facts.",
     ],
     unknowns: [] as string[],
   });

@@ -1,3 +1,7 @@
+import {
+  progressiveProfileSchema,
+  type ProgressiveProfile,
+} from "./progressiveProfile.js";
 import { z } from "zod";
 import type { createCatalogIdentity } from "./catalogIdentity.js";
 import { sha256Hex } from "../../kernel/sha256Hex.js";
@@ -9,6 +13,21 @@ export const HOT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "get_evidence_bundle",
 ]);
 
+const sessionOnly: ReadonlySet<string> = new Set(["binary_session"]);
+export const initialTools = (profile: ProgressiveProfile) =>
+  profile === "minimal" ? sessionOnly : HOT_TOOL_NAMES;
+
+export const initialToolNames = (
+  names: readonly string[],
+  profile: ProgressiveProfile | undefined,
+) =>
+  profile === undefined
+    ? names
+    : [
+        ...names.filter((name) => initialTools(profile).has(name)),
+        DISCOVER_TOOLS.name,
+      ];
+
 const MAX_DISCOVERY_TOOLS = 20;
 const DEFAULT_DISCOVERY_PAGE_SIZE = 3;
 const pageSize = z
@@ -18,6 +37,7 @@ const pageSize = z
   .default(DEFAULT_DISCOVERY_PAGE_SIZE);
 const inputSchema = z
   .strictObject({
+    mode: z.enum(["preview", "activate"]).exactOptional(),
     query: z
       .string()
       .trim()
@@ -46,36 +66,40 @@ const inputSchema = z
       message: "Use names alone, or query with offset/limit.",
     },
   );
+const toolName = z.strictObject({ name: z.string() });
 const outputSchema = z.strictObject({
-  profile: z.literal("hot-cold"),
+  profile: progressiveProfileSchema,
+  mode: inputSchema.shape.mode,
   inventory_count: z.int().nonnegative(),
   loaded_count: z.int().nonnegative(),
   total_matches: z.int().nonnegative(),
   next_offset: z.int().nonnegative().nullable(),
   tools: z.array(
-    z.strictObject({
-      name: z.string(),
-      description: z
-        .string()
-        .describe(
-          "Complete advertised tool description for exact-name lookups. Keyword searches return an abbreviated description.",
-        ),
-      input_schema: z
-        .record(z.string(), z.unknown())
-        .describe(
-          "The configured advertised input schema for calling this named tool.",
-        ),
-    }),
+    z.union([
+      toolName,
+      toolName.extend({
+        description: z
+          .string()
+          .describe(
+            "Complete advertised tool description for exact-name lookups. Keyword searches return an abbreviated description.",
+          ),
+        input_schema: z
+          .record(z.string(), z.unknown())
+          .describe(
+            "The configured advertised input schema for calling this named tool.",
+          ),
+      }),
+    ]),
   ),
   next_step: z.string(),
 });
 
 export const DISCOVERY_REFRESH_GUIDANCE =
-  "If your client caches the tool list, refresh tools/list after discovery or reconnect with REA_MCP_TOOL_CATALOG_PROFILE=full.";
+  "Cached list? Refresh tools/list or reconnect with REA_MCP_TOOL_CATALOG_PROFILE=full.";
 
 export const DISCOVER_TOOLS = {
   name: "discover_tools",
-  description: `Find and load REA tools on demand. Search by task keywords (for example javascript, sqlite, strings, imports), or supply exact names. Returned tools become callable with their original names and full schemas. Loaded tools remain available for this connection. This only changes catalog visibility; it does not run analysis or grant execution authority. ${DISCOVERY_REFRESH_GUIDANCE}`,
+  description: `Keywords or exact names. Load schemas per connection by default. preview: names only. activate: load, return names. No execution authority. ${DISCOVERY_REFRESH_GUIDANCE}`,
   inputSchema,
   outputSchema,
   annotations: {
@@ -90,10 +114,11 @@ const digest = (value: unknown): string => sha256Hex(JSON.stringify(value));
 
 export const progressiveCatalogIdentity = (
   base: CatalogIdentity,
+  profile: ProgressiveProfile = "hot-cold",
 ): CatalogIdentity => {
   const policy = {
-    profile: "hot-cold",
-    hot: [...HOT_TOOL_NAMES],
+    profile,
+    hot: [...initialTools(profile)],
     tool: {
       ...DISCOVER_TOOLS,
       inputSchema: z.toJSONSchema(inputSchema, { io: "input" }),

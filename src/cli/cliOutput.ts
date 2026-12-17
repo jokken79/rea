@@ -6,7 +6,6 @@ import {
 } from "../cliBuiltinArguments.js";
 import { PRODUCT_IDENTITY } from "../identity.js";
 import { redactExplicitText } from "../domain/explicitSensitiveValues.js";
-import { formatCliOutput } from "./cliOutputFormatter.js";
 import {
   parseOutputFilter,
   type OutputFilterPath,
@@ -14,12 +13,7 @@ import {
 } from "./outputFilter.js";
 import type { Result } from "../domain/result.js";
 
-import { jsonOutputParts } from "./jsonOutput.js";
-import { jsonLinesErrorRecord } from "./jsonLines.js";
-import {
-  versionReport,
-  type VersionReportHost,
-} from "../domain/versionReport.js";
+import type { VersionReportHost } from "../domain/versionReport.js";
 
 const UNSUPPORTED_OUTPUT_COMBINATION_MESSAGE =
   "Token windows cannot preserve structured output. Remove --token-limit/--token-offset and use --filter-output or command pagination.";
@@ -42,15 +36,6 @@ const CLI_OUTPUT_FORMAT_SET: ReadonlySet<string> = new Set(CLI_OUTPUT_FORMATS);
 
 const isCliOutputFormat = (value: string): value is CliOutputFormat =>
   CLI_OUTPUT_FORMAT_SET.has(value);
-
-export const renderCliDocument = (
-  value: unknown,
-  format: CliOutputFormat,
-  stdoutIsTerminal: boolean,
-): string =>
-  format === "json" || format === "jsonl"
-    ? [...jsonOutputParts(value, format, stdoutIsTerminal)].join("")
-    : `${formatCliOutput(value, format)}\n`;
 
 export type CliOutputArgumentValidation =
   | { readonly ok: true }
@@ -333,24 +318,16 @@ export interface CliPreExecutionError {
   readonly message: string;
 }
 
-export const renderCliOutputArgumentError = (
-  error: CliPreExecutionError,
-): string => {
-  const value = {
-    ok: false,
-    error: { code: error.code, message: error.message },
-  };
-  if (error.format === "yaml")
-    return `ok: false\nerror:\n  code: ${error.code}\n  message: ${JSON.stringify(error.message)}\n`;
-  return `${JSON.stringify(error.format === "jsonl" ? jsonLinesErrorRecord(value) : value)}\n`;
-};
-
-export const renderVersionReport = (
+export const renderVersionReport = async (
   { versionReportFormat: format }: ParsedCliOutputArguments,
   host: VersionReportHost,
   stdoutIsTerminal: boolean,
-): string | undefined => {
+): Promise<string | undefined> => {
   if (format === undefined) return undefined;
   if (format === "bare") return `${PRODUCT_IDENTITY.packageVersion}\n`;
+  const [{ renderCliDocument }, { versionReport }] = await Promise.all([
+    import("./cliDocument.js"),
+    import("../domain/versionReport.js"),
+  ]);
   return renderCliDocument(versionReport(host), format, stdoutIsTerminal);
 };

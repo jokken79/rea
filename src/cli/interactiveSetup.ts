@@ -23,7 +23,7 @@ import {
   readySetupClients,
   type SetupNextStep,
 } from "../application/SetupNextStep.js";
-import { invokingPackageRunner } from "../application/ClientRegistrationIdentity.js";
+import { invokingPackageRunner } from "../application/PackageRunner.js";
 
 const promptStreams = {
   input: process.stdin,

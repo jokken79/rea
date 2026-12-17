@@ -15,9 +15,9 @@ import {
 } from "../cliBuiltinArguments.js";
 import {
   readCliOutputArguments,
-  renderCliOutputArgumentError,
   structuredOutputRequested,
 } from "./cliOutput.js";
+import { renderCliOutputArgumentError } from "./cliDocument.js";
 import { PRODUCT_IDENTITY } from "../identity.js";
 import { errorMessage } from "../kernel/errorMessage.js";
 import {

@@ -63,15 +63,34 @@ describe("cooperative immutable Evidence", () => {
         expect(jsonValueByteLength(cooperative)).toBe(
           Buffer.byteLength(JSON.stringify(cooperative)),
         );
+        expect(jsonValueByteLength(ordinary, 0)).toBe(
+          Buffer.byteLength(JSON.stringify(ordinary)),
+        );
         expect(walk).not.toHaveBeenCalled();
       } finally {
         walk.mockRestore();
       }
-      expect(jsonValueByteLength(ordinary)).toBe(
-        Buffer.byteLength(JSON.stringify(ordinary)),
-      );
     },
   );
+
+  it("remembers only sealed observations with large escaped payloads", () => {
+    const observation = {
+      operation: "inspect",
+      parameters: { path: "\u96ea" },
+      result: { text: "\u96ea".repeat(9000) },
+      rawResult: { log: "\udfff" },
+    };
+    const sealed = createEvidence(target, provider, observation, {
+      immutable: true,
+    });
+    expect(jsonValueByteLength(sealed, 0)).toBe(
+      Buffer.byteLength(JSON.stringify(sealed)),
+    );
+    const mutable = createEvidence(target, provider, observation);
+    expect(jsonValueByteLength(mutable, 0)).toBeLessThan(
+      Buffer.byteLength(JSON.stringify(mutable)),
+    );
+  });
 
   it("retains scalar results and unavailable-subject limitations", () => {
     const observation = { operation: "inspect", parameters: {}, result: null };

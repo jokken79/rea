@@ -3,11 +3,15 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 
 // Runtime discovery is generated from the same canonical registrations, after
 // default identity has been recorded and before bundling.
 const compiled = resolve(dirname(fileURLToPath(import.meta.url)), "../dist");
+// Tests can isolate generated files without copying or relocating the runtime.
+const { values } = parseArgs({ options: { output: { type: "string" } } });
+const output = values.output === undefined ? compiled : resolve(values.output);
 const read = (name) => import(pathToFileURL(join(compiled, name)).href);
 const [
   { createServer },
@@ -141,7 +145,7 @@ const recordCatalog = async () => {
     };
     const encoded = JSON.stringify(catalog);
     const digest = createHash("sha256").update(encoded).digest("hex");
-    await writeFile(join(compiled, "mcp-catalog.json"), encoded);
+    await writeFile(join(output, "mcp-catalog.json"), encoded);
     return digest;
   } catch (cause) {
     producerFailure = { cause };
@@ -172,6 +176,6 @@ const recordCatalog = async () => {
 
 const digest = await recordCatalog();
 await writeFile(
-  join(compiled, "recordedMcpCatalog.js"),
+  join(output, "recordedMcpCatalog.js"),
   `/** Recorded from the compiled runtime; do not edit. */\nexport const RECORDED_MCP_CATALOG_SHA256 = ${JSON.stringify(digest)};\n`,
 );

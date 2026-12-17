@@ -21,7 +21,7 @@ export const binarySessionInputSchema = z.strictObject({
     .enum(BINARY_SESSION_DETAILS)
     .default("summary")
     .describe(
-      "Start with summary (default): it keeps open state, the binding, current-route capabilities (including selected Ghidra checkpoint mode), each provider candidate's selection source, availability and target-support status, code and reason with its rejection codes, and every tool's availability, reason and remediation; omitted_fields lists what it leaves out. Request complete only when you need unavailable-candidate remediation, provider or rejection diagnostics, candidate capabilities or static tool surface, effect and annotation flags.",
+      "Summary: binding, capabilities, sources, readiness, support, rejection codes, tool fixes. Complete adds diagnostics, candidate capabilities/fixes, tool surfaces, effects and flags.",
     ),
   refresh_candidates: z
     .boolean()

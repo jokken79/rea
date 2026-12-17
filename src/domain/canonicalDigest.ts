@@ -6,6 +6,7 @@ import { sha256Hex } from "../kernel/sha256Hex.js";
 export const digestCanonicalValue = (
   value: unknown,
   context = "Comparison",
+  counted?: { bytes: number },
 ): string => {
   if (typeof value === "number" && !Number.isFinite(value))
     throw new CanonicalDigestError(Number.isNaN(value) ? "nan" : "infinity");
@@ -13,6 +14,7 @@ export const digestCanonicalValue = (
     const encoded = JSON.stringify(value);
     if (encoded === undefined)
       throw new TypeError(`${context} could not canonicalize data`);
+    if (counted) counted.bytes += Buffer.byteLength(encoded);
     return sha256Hex(encoded);
   }
   const hash = createHash("sha256");
@@ -20,16 +22,20 @@ export const digestCanonicalValue = (
   // hashed as is: appending it to the buffer would hold a second copy of it
   // while the concatenation flattens. Flush cuts only at part boundaries, so
   // the hashed byte stream is unchanged.
+  const update = (text: string): void => {
+    if (counted) counted.bytes += Buffer.byteLength(text);
+    hash.update(text);
+  };
   let buffered = "";
   const flush = (): void => {
     if (buffered.length === 0) return;
-    hash.update(buffered);
+    update(buffered);
     buffered = "";
   };
   const emit = (part: string): void => {
     if (part.length >= 8192) {
       flush();
-      hash.update(part);
+      update(part);
       return;
     }
     buffered += part;

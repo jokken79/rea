@@ -302,7 +302,8 @@ export const detachedEvidenceSchema = evidenceBaseSchema
 
 const evidenceIdIssue = (record: EvidenceSchemaValue) => {
   const { evidence_id: evidenceId, ...withoutId } = record;
-  if (computeEvidenceId(withoutId) === evidenceId) return undefined;
+  if (computeEvidenceId(evidenceSemanticContent(withoutId)) === evidenceId)
+    return undefined;
   return {
     code: "custom" as const,
     path: ["evidence_id"],
@@ -565,8 +566,10 @@ export const evidenceSemanticContent = (
 });
 
 /** Hash semantic content, including raw results and excluding local metadata. */
-const computeEvidenceId = (evidence: EvidenceWithoutId): string =>
-  `ev_${digestCanonicalValue(evidenceSemanticContent(evidence), "Evidence")}`;
+const computeEvidenceId = (
+  semantic: Record<string, JsonValue>,
+  counted?: { bytes: number },
+): string => `ev_${digestCanonicalValue(semantic, "Evidence", counted)}`;
 
 /** Parse evidence and reject a syntactically valid but tampered semantic ID. */
 export const parseEvidence = (input: unknown): Evidence => {
@@ -792,6 +795,29 @@ export interface EvidenceCreationOptions {
   readonly callerTarget?: BinaryTarget | null | undefined;
 }
 
+/** Ordering changes no byte lengths. Replace shared fields in both envelopes
+ * with null so only differences such as local metadata need measuring.
+ * Both hashers omit undefined properties of the semantic projection. */
+const rememberEvidenceSize = (
+  evidence: Evidence,
+  semantic: Record<string, JsonValue>,
+  bytes: number,
+): void => {
+  const stored: Record<string, JsonValue> = { ...evidence };
+  const hashed: Record<string, JsonValue> = {};
+  for (const [key, value] of Object.entries(semantic)) {
+    if (value === undefined) continue;
+    if (stored[key] === value) {
+      stored[key] = null;
+      hashed[key] = null;
+    } else hashed[key] = value;
+  }
+  rememberJsonValueByteLength(
+    evidence,
+    bytes + jsonValueByteLength(stored) - jsonValueByteLength(hashed),
+  );
+};
+
 /** Admit payloads into deterministic Evidence bound to an immutable artifact subject. */
 export const createEvidence = (
   target: EvidenceSubjectInput,
@@ -805,17 +831,21 @@ export const createEvidence = (
     observation,
     options?.callerTarget,
   );
+  const counted =
+    sharedResult || options?.immutable === true ? { bytes: 0 } : undefined;
+  const semantic = evidenceSemanticContent(normalized);
   const evidence = {
     ...normalized,
-    evidence_id: computeEvidenceId(normalized),
+    evidence_id: computeEvidenceId(semantic, counted),
   };
   // Seal this already parsed, exclusively owned snapshot without authenticating
   // or copying its payload again, including later partial-error delivery.
-  if (sharedResult || options?.immutable === true) {
+  if (counted !== undefined) {
     // The normalizer's JSON parser clones mutable payloads into trees and only
     // borrows previously sealed roots. No graph-sized sealing scratch is needed.
     freezeOwnedJsonTreeSnapshot(evidence);
     immutableEvidenceSnapshots.set(evidence, evidence);
+    rememberEvidenceSize(evidence, semantic, counted.bytes);
   }
   return evidence;
 };
@@ -845,19 +875,7 @@ export function* createImmutableEvidenceSteps(
     ...normalized,
     evidence_id: `ev_${digest}`,
   });
-  // The digest streamed the validated result's exact bytes; only the envelope
-  // around it is measured again, so delivery never re-walks the result.
-  const semanticEnvelope = { bytes: 0 };
-  yield* canonicalJsonDigestSteps(
-    { ...semantic, normalized_result: null },
-    semanticEnvelope,
-  );
-  rememberJsonValueByteLength(
-    evidence,
-    jsonValueByteLength({ ...evidence, normalized_result: null }) +
-      counted.bytes -
-      semanticEnvelope.bytes,
-  );
+  rememberEvidenceSize(evidence, semantic, counted.bytes);
   return evidence;
 }
 

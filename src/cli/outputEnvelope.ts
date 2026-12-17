@@ -23,11 +23,8 @@
  */
 import { estimateTokenCount } from "tokenx";
 
-import {
-  renderCliDocument,
-  type CliOutputFormat,
-  type ParsedCliOutputArguments,
-} from "./cliOutput.js";
+import type { CliOutputFormat, ParsedCliOutputArguments } from "./cliOutput.js";
+import { renderCliDocument } from "./cliDocument.js";
 import { jsonLinesErrorRecord } from "./jsonLines.js";
 import { formatTokenWindow } from "./tokenWindow.js";
 

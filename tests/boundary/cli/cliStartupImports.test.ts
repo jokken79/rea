@@ -245,6 +245,27 @@ const evaluate = (source: string): readonly string[] => [
 ];
 
 describe("CLI startup imports", () => {
+  it("loads the structured runtime report only when version formatting needs it", async () => {
+    const markers = [
+      { name: "semver", path: "/node_modules/semver/" },
+      { name: "toon", path: "/node_modules/@toon-format/" },
+    ];
+    const version = ["scripts/rea.mjs", "--version"];
+    expect(await resolvedPackages(version, markers)).toEqual(new Set());
+    expect(await resolvedPackages([...version, "--json"], markers)).toContain(
+      "semver",
+    );
+  });
+
+  it("keeps package registration checks out of single-command help", async () => {
+    expect(
+      await resolvedPackages(
+        ["scripts/rea.mjs", "inspect-analysis-view", "--help"],
+        [{ name: "semver", path: "/node_modules/semver/" }],
+      ),
+    ).toEqual(new Set());
+  });
+
   it("detects each deferred package when its command code loads", async () => {
     await expect(
       resolvedPackages(

@@ -3,7 +3,7 @@ import { Budget } from "../budget.js";
 import {
   escapeJsonPointerToken,
   jsonPointerSyntaxProblem,
-  jsonPointerTokens,
+  jsonPointerValue,
 } from "../jsonPointer.js";
 import {
   AnalysisCancelledError,
@@ -318,25 +318,6 @@ const localPointer = (reference: string): string | undefined => {
   return undefined;
 };
 
-const ARRAY_INDEX_TOKEN = /^(?:0|[1-9][0-9]*)$/u;
-
-const pointerTarget = (
-  root: Record<string, unknown>,
-  pointer: string,
-): unknown => {
-  let value: unknown = root;
-  for (const token of jsonPointerTokens(pointer)) {
-    const container =
-      asRecord(value) ?? (Array.isArray(value) ? value : undefined);
-    if (container === undefined || !Object.hasOwn(container, token))
-      return undefined;
-    if (Array.isArray(container) && !ARRAY_INDEX_TOKEN.test(token))
-      return undefined;
-    value = (container as Record<string, unknown>)[token];
-  }
-  return value;
-};
-
 function* resolvePathItem(
   first: PathItemSource,
   root: Record<string, unknown>,
@@ -368,7 +349,7 @@ function* resolvePathItem(
     const pointer = localPointer(reference);
     if (pointer === undefined)
       return ok({ reason: "invalid-fragment", sources });
-    const target = pointerTarget(root, pointer);
+    const target = jsonPointerValue(root, pointer);
     if (target === undefined) return ok({ reason: "missing-target", sources });
     const item = asRecord(target);
     if (item === undefined) return ok({ reason: "invalid-target", sources });

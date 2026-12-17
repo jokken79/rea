@@ -6,7 +6,7 @@ import { browserScenarioSchema } from "../domain/browserScenario.js";
 import type { BrowserScenarioAction } from "../domain/browserScenarioValues.js";
 import { BrowserScenarioSecrets } from "./BrowserScenarioSecrets.js";
 import { scenarioSerializationAllowance } from "./BrowserScenarioSerialization.js";
-import { responsePointerValue } from "./BrowserScenarioResponseValues.js";
+import { jsonPointerValue } from "../domain/jsonPointer.js";
 import { performPlaywrightScenarioAction } from "./PlaywrightScenarioActions.js";
 import { phaseArrival } from "../../tests/support/lifecycleHarness.js";
 
@@ -979,12 +979,12 @@ describe("saved response JSON pointers", () => {
 
   it("selects the root and decodes escaped response keys once", () => {
     const value = { "a/b": { "~1": "literal", "/": "slash" } };
-    expect(responsePointerValue(value, "")).toBe(value);
-    expect(responsePointerValue(value, "/a~1b/~01")).toBe("literal");
+    expect(jsonPointerValue(value, "")).toBe(value);
+    expect(jsonPointerValue(value, "/a~1b/~01")).toBe("literal");
   });
 
   it("does not coerce a terminal newline in an array index", () => {
-    expect(responsePointerValue({ items: ["record-7"] }, "/items/0\n")).toBe(
+    expect(jsonPointerValue({ items: ["record-7"] }, "/items/0\n")).toBe(
       undefined,
     );
   });

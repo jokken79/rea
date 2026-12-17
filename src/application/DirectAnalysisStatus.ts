@@ -1,3 +1,4 @@
+import { isProgressiveProfile } from "../config/mcpToolCatalogProfile.js";
 import { jsonObjectSchema, type JsonValue } from "../domain/jsonValue.js";
 import { createServerIdentity } from "../process/ServerIdentity.js";
 import { silentLogger } from "../logger.js";
@@ -52,10 +53,12 @@ export const runSessionStatus = async (
         server_identity: createServerIdentity({
           startedAt: new Date().toISOString(),
           commandPath: CURRENT_ENTRYPOINT_PATH,
-          catalog:
-            config.value.mcpToolCatalogProfile === "hot-cold"
-              ? progressiveCatalogIdentity(catalog)
-              : catalog,
+          catalog: isProgressiveProfile(config.value.mcpToolCatalogProfile)
+            ? progressiveCatalogIdentity(
+                catalog,
+                config.value.mcpToolCatalogProfile,
+              )
+            : catalog,
         }),
       });
     },

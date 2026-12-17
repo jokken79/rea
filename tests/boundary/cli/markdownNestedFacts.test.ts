@@ -8,7 +8,7 @@ import { expect, it } from "vitest";
 import { createMarkdownRenderer } from "vitepress";
 import { parseFragment } from "parse5";
 
-import { renderCliDocument } from "../../../src/cli/cliOutput.js";
+import { renderCliDocument } from "../../../src/cli/cliDocument.js";
 import { writeOrderedZip } from "../../fixtures/artifactEntryOrder.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { workspaceCliTest } from "../../support/cli/workspaceCliFixture.js";

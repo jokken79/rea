@@ -17,7 +17,7 @@ import { ProviderStartupDeadline } from "../process/ProviderDeadline.js";
 import { err, ok, type Result } from "../domain/result.js";
 import { UpdateCommandProgress } from "./UpdateCommandProgress.js";
 import type { UpdateOutput } from "./Update.js";
-import { withoutPackageRunnerIdentity } from "./ClientRegistrationIdentity.js";
+import { withoutPackageRunnerIdentity } from "./PackageRunner.js";
 import { errorMessage } from "../kernel/errorMessage.js";
 
 const UPDATE_COMMAND_OUTPUT_BYTES = 4 * 1024 * 1024;

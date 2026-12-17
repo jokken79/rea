@@ -162,13 +162,19 @@ describe("evidence-json view", () => {
     parent: ReturnType<typeof retainedParent>,
     cache: EvidenceJsonSerializationCache,
     limit: number,
+    pointer?: string,
   ): string => {
     let offset = 0;
     let joined = "";
     for (;;) {
       const projected = projectEvidenceJsonView(
         parent as never,
-        { kind: "evidence-json", offset, limit },
+        {
+          kind: "evidence-json",
+          offset,
+          limit,
+          ...(pointer === undefined ? {} : { pointer }),
+        },
         PAGE_BYTES,
         cache,
       );
@@ -178,6 +184,22 @@ describe("evidence-json view", () => {
       offset = projected.value.coverage.next_offset;
     }
   };
+
+  it("pages just the selected JSON and isolates sibling, scalar and root reads", () => {
+    const parent = retainedParent(new EvidenceLedger(), "pages");
+    const cache = new EvidenceJsonSerializationCache();
+    const path = "/normalized_result/rows/";
+    const first = JSON.stringify({ index: 0, label: "pages 0 😀" });
+    expect(joinPages(parent, cache, 1, path + "0")).toBe(first);
+    expect(cache.cachedCodeUnits).toBe(first.length);
+    expect(cache.holds(parent.evidence)).toBe(false);
+    expect(joinPages(parent, cache, 1, path + "1/label")).toBe('"pages 1 😀"');
+    expect(joinPages(parent, cache, 2, path + "0/index")).toBe("0");
+    expect(joinPages(parent, cache, 2, path + "0")).toBe(first);
+    expect(joinPages(parent, cache, 4096, "")).toBe(
+      JSON.stringify(parent.evidence),
+    );
+  });
 
   it("pages a retained record past the cache size from a window without caching it", () => {
     const ledger = new EvidenceLedger();
@@ -191,11 +213,11 @@ describe("evidence-json view", () => {
     }
     expect(cache.holds(parent.evidence)).toBe(false);
     expect(cache.cachedCodeUnits).toBe(0);
-    const page = cache.serialize(parent.evidence as never, 0, 8);
+    const page = cache.serialize(parent.evidence, 0, 8);
     const kept = page.chunks.reduce((units, chunk) => units + chunk.length, 0);
     expect(page.totalLength).toBe(text.length);
     expect(kept).toBeLessThan(text.length / 2);
-    expect(cache.serialize(parent.evidence as never, 0, 4)).toBe(page);
+    expect(cache.serialize(parent.evidence, 0, 4)).toBe(page);
 
     const fullCache = new EvidenceJsonSerializationCache();
     const lastPair = text.lastIndexOf("😀");

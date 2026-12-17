@@ -26,7 +26,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
-import { invokingPackageRunner } from "../application/ClientRegistrationIdentity.js";
+import { invokingPackageRunner } from "../application/PackageRunner.js";
 
 /**
  * The terminal update notice. On a terminal without an explicit format, a

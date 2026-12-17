@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { numberedUuid as RENEW_ID } from "../../../tests/fixtures/numberedUuid.js";
+import { jsonPointerValue } from "../jsonPointer.js";
 import type { JsonValue } from "../jsonValue.js";
 import { err, ok } from "../result.js";
 import type { JsonObject, StateEntity } from "./environmentStateRules.js";
@@ -10,7 +11,6 @@ import {
   renewUuids,
   updatedEntity,
   updatedFields,
-  valueAt,
   writtenDocument,
   writtenResponse,
 } from "./environmentStateWriteApply.js";
@@ -144,7 +144,7 @@ it.each<[string, JsonValue | undefined]>([
   ["/a/0/b/c", undefined],
   ["/missing", undefined],
 ])("reads the body value at %j", (pointer, expected) => {
-  expect(valueAt(POINTER_BODY, pointer)).toEqual(expected);
+  expect(jsonPointerValue(POINTER_BODY, pointer)).toEqual(expected);
 });
 
 const CREATE_RULES: FieldRule[] = [

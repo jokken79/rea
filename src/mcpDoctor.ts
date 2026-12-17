@@ -10,14 +10,16 @@ import { jsonLinesErrorRecord } from "./cli/jsonLines.js";
 import {
   CLI_DOCUMENT_OUTPUT_FORMATS,
   missingCliOutputValueMessage,
-  renderCliDocument,
 } from "./cli/cliOutput.js";
+import { renderCliDocument } from "./cli/cliDocument.js";
 import { parseMcpOutputSchemaProfile } from "./config/mcpOutputSchemaProfile.js";
 import { parseMcpToolFamilies } from "./config/mcpToolFamilies.js";
-import { parseMcpToolCatalogProfile } from "./config/mcpToolCatalogProfile.js";
 import {
-  DISCOVER_TOOLS,
-  HOT_TOOL_NAMES,
+  parseMcpToolCatalogProfile,
+  isProgressiveProfile,
+} from "./config/mcpToolCatalogProfile.js";
+import {
+  initialToolNames,
   progressiveCatalogIdentity,
 } from "./contracts/catalog/catalogDiscovery.js";
 import {
@@ -605,7 +607,10 @@ const doctorExpectationForEnvironment = async (
   const catalogProfile = parseMcpToolCatalogProfile(
     environment.REA_MCP_TOOL_CATALOG_PROFILE,
   );
-  const progressive = catalogProfile.ok && catalogProfile.value === "hot-cold";
+  const progressive =
+    catalogProfile.ok && isProgressiveProfile(catalogProfile.value)
+      ? catalogProfile.value
+      : undefined;
   if (
     selection === undefined &&
     RECORDED_CATALOG_DIGEST_PROFILES !== undefined
@@ -626,14 +631,9 @@ const doctorExpectationForEnvironment = async (
       const toolNames = recorded.tools.map(({ name }) => name);
       return {
         catalog: progressive
-          ? progressiveCatalogIdentity(baseCatalog)
+          ? progressiveCatalogIdentity(baseCatalog, progressive)
           : baseCatalog,
-        expectedToolNames: progressive
-          ? [
-              ...toolNames.filter((name) => HOT_TOOL_NAMES.has(name)),
-              DISCOVER_TOOLS.name,
-            ]
-          : toolNames,
+        expectedToolNames: initialToolNames(toolNames, progressive),
         expectedPromptNames: recorded.prompts.map(({ name }) => name),
         binarySessionOutputSchema: sessionTool.outputSchema,
       };

@@ -97,6 +97,55 @@ const connect = async (
   return { server, client, changed, discover, forbidden, bulkNames };
 };
 
+it("previews a page without loading it and activates only chosen names without repeating schemas", async () => {
+  const f = await connect({ bulk: true, replyBytes: 8192 });
+  const initial = await f.client.listTools();
+  const preview = await f.discover({
+    mode: "preview",
+    query: "bulk",
+    offset: 1,
+    limit: 16,
+  });
+  const page = DISCOVER_TOOLS.outputSchema.parse(preview.structuredContent);
+  expect(page).toMatchObject({
+    mode: "preview",
+    total_matches: 20,
+    loaded_count: initial.tools.length,
+    next_offset: 17,
+  });
+  expect(page.tools).toEqual(
+    f.bulkNames.slice(1, 17).map((name) => ({ name })),
+  );
+  expect(await f.client.listTools()).toEqual(initial);
+  expect(f.changed).not.toHaveBeenCalled();
+
+  const names = [f.bulkNames[3]!, f.bulkNames[1]!];
+  for (const mode of ["preview", "activate"]) {
+    expect(
+      (await f.discover({ mode, names: [...names, "excluded_sqlite"] }))
+        .isError,
+    ).toBe(true);
+  }
+  expect(f.changed).not.toHaveBeenCalled();
+  const activated = await f.discover({
+    mode: "activate",
+    names: [...names, names[0]!],
+  });
+  const result = DISCOVER_TOOLS.outputSchema.parse(activated.structuredContent);
+  expect(result.mode).toBe("activate");
+  expect(result.tools).toEqual(names.map((name) => ({ name })));
+  expect(result.loaded_count).toBe(initial.tools.length + 2);
+  const refreshed = (await f.client.listTools()).tools;
+  expect(refreshed).toHaveLength(result.loaded_count);
+  for (const name of names)
+    expect(
+      refreshed.find((tool) => tool.name === name)?.inputSchema.properties,
+    ).toHaveProperty("payload");
+  await f.discover({ mode: "activate", names });
+  expect(f.changed).toHaveBeenCalledTimes(1);
+  expect(f.forbidden).not.toHaveBeenCalled();
+});
+
 it("bounds both discovery refusals, then loads the same inventory in fitting pages", async () => {
   const replyBytes = 8 * 1024;
   const f = await connect({ replyBytes, bulk: true });
@@ -163,10 +212,12 @@ it("bounds both discovery refusals, then loads the same inventory in fitting pag
         ...f.bulkNames.slice(0, end),
       ].sort(),
     );
-    for (const tool of page.tools)
+    for (const tool of page.tools) {
+      if (!("input_schema" in tool)) throw new Error("Missing loaded schema");
       expect(
         advertised.find(({ name }) => name === tool.name)?.inputSchema,
       ).toEqual(tool.input_schema);
+    }
   }
   expect(f.changed).toHaveBeenCalledTimes(
     Math.ceil(f.bulkNames.length / pageSize),
@@ -287,8 +338,11 @@ it("ranks name matches ahead of description-only matches and caches projected in
   const repeatPage = DISCOVER_TOOLS.outputSchema.parse(
     repeat.structuredContent,
   );
-  expect(repeatPage.tools[0]?.input_schema).toEqual(
-    firstPage.tools[0]?.input_schema,
+  const firstTool = firstPage.tools[0]!;
+  if (!("input_schema" in firstTool)) throw new Error("Missing query schema");
+  expect(repeatPage.tools[0]).toHaveProperty(
+    "input_schema",
+    firstTool.input_schema,
   );
   expect(repeatPage.loaded_count).toBe(5);
 });

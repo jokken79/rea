@@ -2,7 +2,7 @@ import { groupByNonNullKey } from "../appendToMapList.js";
 import { ENTRY_BYTES } from "./webNetworkRouteTemplates.js";
 import { boundedList } from "../boundedList.js";
 import { ellipsisExcerpt } from "../excerpt.js";
-import { jsonPointerTokens } from "../jsonPointer.js";
+import { jsonPointerTokens, jsonPointerValue } from "../jsonPointer.js";
 import type { JsonValue } from "../jsonValue.js";
 import { err, ok, type Result } from "../result.js";
 import {
@@ -160,24 +160,6 @@ export const bodyProblem = (
   return undefined;
 };
 
-export const valueAt = (
-  body: JsonValue,
-  pointer: string,
-): JsonValue | undefined => {
-  let value: JsonValue | undefined = body;
-  for (const token of jsonPointerTokens(pointer)) {
-    if (Array.isArray(value)) {
-      if (!/^(?:0|[1-9]\d*)$/u.test(token)) return undefined;
-      const index = Number(token);
-      if (!Number.isSafeInteger(index)) return undefined;
-      value = value[index];
-    } else if (isObject(value) && Object.hasOwn(value, token))
-      value = value[token];
-    else return undefined;
-  }
-  return value;
-};
-
 const pathValue = (observed: JsonValue | undefined, text: string): JsonValue =>
   typeof observed === "number" && integerOf(text) !== undefined
     ? Number(text)
@@ -239,7 +221,7 @@ const ruledValue = (
     case "echo":
       return ok(statedValue(rule, body));
     case "copy": {
-      const value = valueAt(body, rule.from);
+      const value = jsonPointerValue(body, rule.from);
       return value === undefined
         ? err(
             `The call has no value at ${rule.from} in its body, which ${rule.field} copies.`,

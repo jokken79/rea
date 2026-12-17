@@ -7,6 +7,15 @@ import { describe, expect } from "vitest";
 import { bundleRuntime } from "../../../scripts/bundle-runtime.mjs";
 import { workspaceCliTest } from "../../support/cli/workspaceCliFixture.js";
 
+const expectSplitMcpBundle = async (root: string): Promise<void> => {
+  const chunks = (await readdir(root)).filter((name) => name.endsWith(".js"));
+  expect(chunks.length).toBeGreaterThan(1);
+  for (const chunk of chunks)
+    expect(await readFile(join(root, chunk), "utf8")).not.toContain(
+      "UNUSED_PROVIDER_PAYLOAD",
+    );
+};
+
 describe("CLI and MCP runtime bundles", () => {
   workspaceCliTest(
     "preserves module locations, lazy side effects, package resolution and worker entrypoints",
@@ -35,6 +44,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 globalThis.effects ??= [];
 globalThis.effects.push('provider');
+export const unused = 'UNUSED_PROVIDER_PAYLOAD';
 export const facts = {
   url: import.meta.url,
   resource: readFileSync(new URL('../../bridge/resource.txt', import.meta.url), 'utf8'),
@@ -115,9 +125,7 @@ export const run = async () => {
         expect(await readFile(join(workspace.root, path), "utf8")).toBe(
           contents,
         );
-      expect(
-        (await readdir(join(workspace.root, "dist/mcp"))).length,
-      ).toBeGreaterThan(1);
+      await expectSplitMcpBundle(join(workspace.root, "dist/mcp"));
       await workspace.write(
         "dist/generatedPackageMetadata.js",
         'export const generatedPackageMetadata = { version: "0.0.0" };',

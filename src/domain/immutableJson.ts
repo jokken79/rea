@@ -42,6 +42,21 @@ const isArrayIndex = (key: string, length: number): boolean => {
   );
 };
 
+/** Read only a JSON member, without invoking accessors or following prototypes. */
+export const ownJsonMember = (snapshot: object, key: string): unknown => {
+  const descriptor = Object.getOwnPropertyDescriptor(snapshot, key);
+  if (descriptor === undefined || !Object.hasOwn(descriptor, "value"))
+    return undefined;
+  // Sealing visits only JSON members: enumerable object keys and array
+  // indices. Any other own property was never checked or frozen beneath it.
+  if (
+    !descriptor.enumerable ||
+    (Array.isArray(snapshot) && !isArrayIndex(key, snapshot.length))
+  )
+    return undefined;
+  return descriptor.value;
+};
+
 /** Borrow one own member of a completed snapshot, carrying its sealing proof. */
 export const immutableJsonSnapshotMember = (
   snapshot: unknown,
@@ -53,19 +68,9 @@ export const immutableJsonSnapshotMember = (
     !immutableSnapshots.has(snapshot)
   )
     return undefined;
-  const descriptor = Object.getOwnPropertyDescriptor(snapshot, key);
-  if (descriptor === undefined || !Object.hasOwn(descriptor, "value"))
-    return undefined;
-  // Sealing visits only JSON members: enumerable object keys and array
-  // indices. Any other own property was never checked or frozen beneath it.
-  if (
-    !descriptor.enumerable ||
-    (Array.isArray(snapshot) && !isArrayIndex(key, snapshot.length))
-  )
-    return undefined;
   // Completed sealing checked and froze every reachable member. Register only
   // the selected child; do not traverse it again or add per-node weak entries.
-  const member = descriptor.value as JsonValue;
+  const member = ownJsonMember(snapshot, key) as JsonValue | undefined;
   if (typeof member === "object" && member !== null)
     immutableSnapshots.add(member);
   return member;

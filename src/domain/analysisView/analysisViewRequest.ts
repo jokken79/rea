@@ -200,7 +200,7 @@ export const inspectAnalysisViewInputSchema = z
       .boolean()
       .exactOptional()
       .describe(
-        "Set false to read an evidence-json page of a retained record without keeping the page as new Evidence. Defaults to true.",
+        "Retained evidence-json only. Default true saves the page as new Evidence. False reads without saving.",
       ),
   })
   .refine(

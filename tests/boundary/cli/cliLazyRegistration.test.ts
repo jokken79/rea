@@ -14,6 +14,7 @@ import type { CliInstance } from "../../../src/cli/types.js";
 
 import { createDirectAnalysis } from "../../../src/composition/directAnalysis.js";
 import { PRODUCT_IDENTITY } from "../../../src/identity.js";
+import { writeOrderedZip } from "../../fixtures/artifactEntryOrder.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import {
   createTestWorkspace,
@@ -28,11 +29,15 @@ import { serveInProcessCli } from "../../support/cli/serveInProcessCli.js";
 const ENVIRONMENT = { PATH: process.env.PATH };
 const COMPLETE_CLI_IMPORT = "REA_TEST_CLI_ENTRY_RESOLVED";
 const RESULT_OUTPUT_IMPORT = "REA_TEST_CLI_RESULT_OUTPUT_RESOLVED";
+const EXTERNAL_SCHEMA_IMPORT = "REA_TEST_EXTERNAL_SCHEMA_RESOLVED";
+const UNBUNDLED_PARSER_IMPORT = "REA_TEST_UNBUNDLED_PARSER_RESOLVED";
 const monitorCompleteCli = (recording?: Readonly<Record<string, string>>) =>
   `data:text/javascript,${encodeURIComponent(`
 import { registerHooks } from "node:module";
 registerHooks({ resolve(specifier, context, next) {
   const resolved = next(specifier, context);
+  if (["@zip.js/zip.js/lib/", "@bufbuild/protobuf/", "@xmldom/xmldom/", "xmlchars/", "saxes/", "plist/", "xmlbuilder/"].some(path => resolved.url.includes("/node_modules/" + path))) process.stderr.write(${JSON.stringify(`${UNBUNDLED_PARSER_IMPORT}\n`)});
+  if (specifier === "zod") process.stderr.write(${JSON.stringify(`${EXTERNAL_SCHEMA_IMPORT}\n`)});
   if (resolved.url.endsWith("/dist/cli-runtime/cli.js")) process.stderr.write(${JSON.stringify(`${COMPLETE_CLI_IMPORT}\n`)});
   if (resolved.url.endsWith("/dist/cli-runtime/cliResultOutput.js")) process.stderr.write(${JSON.stringify(`${RESULT_OUTPUT_IMPORT}\n`)});
   return resolved;
@@ -99,12 +104,29 @@ describe("lazy CLI registration", () => {
   });
 
   it("gives each command the same definition alone as in the complete CLI", async () => {
+    const { RECORDED_HELP: pages } = await import(
+      pathToFileURL(resolve("dist/cli/recordedHelp.js")).href
+    );
+    expect(Object.keys(pages).sort()).toEqual([
+      "",
+      ...Object.keys(recorded).sort(),
+    ]);
+    expect(pages[""].llms).toBe(
+      (await serveInProcessCli(complete, ["--llms"])).stdout,
+    );
+    expect(pages[""].help).toBe(
+      (await serveInProcessCli(complete, ["--help"])).stdout,
+    );
     for (const id of CLI_REGISTRATION_ORDER) {
       const alone = registrars.get(id)!;
       for (const path of topLevelNames(alone)) {
         const page = await help(alone, path);
         expect(page.exitCode, path).toBe(0);
         expect(page.stdout, path).toContain(`Usage: rea ${path}`);
+        expect(pages[path].help, path).toBe(page.stdout);
+        expect(pages[path].llms, path).toBe(
+          (await serveInProcessCli(complete, [path, "--llms"])).stdout,
+        );
         expect(page, path).toEqual(await help(complete, path));
       }
     }
@@ -157,6 +179,20 @@ describe("lazy CLI execution", () => {
       expect(JSON.parse(lazy.stdout)).toMatchObject({ sessions: [] });
       expect(lazy.stderr).not.toContain(COMPLETE_CLI_IMPORT);
       expect(lazy.stderr).toContain(RESULT_OUTPUT_IMPORT);
+      expect(lazy.stderr).not.toContain(EXTERNAL_SCHEMA_IMPORT);
+      expect(lazy.stderr).not.toContain(UNBUNDLED_PARSER_IMPORT);
+
+      // A session listing alone never reaches the artifact parsers.
+      const archive = join(home, "inspection.zip");
+      await writeOrderedZip(archive, ["sample.txt"]);
+      const inspection = await run(["inspect-artifact", archive, "--json"]);
+      expect(inspection.exitCode, inspection.stderr).toBe(0);
+      expect(JSON.parse(inspection.stdout)).toMatchObject({
+        normalized_result: { substeps: [expect.anything()] },
+      });
+      expect(inspection.stderr).not.toContain(COMPLETE_CLI_IMPORT);
+      expect(inspection.stderr).not.toContain(UNBUNDLED_PARSER_IMPORT);
+
       for (const args of [["--version"], ["--version", "--timings"]]) {
         const version = await run(args);
         expect(version.exitCode, version.stderr).toBe(0);
@@ -282,6 +318,18 @@ const llmsCommandRows = (stdout: string): readonly string[] =>
 
 const KNOWN_COMMAND_DISCOVERY_CASES: readonly LazyDiscoveryCase[] = [
   {
+    label: "root --llms",
+    arguments: ["--llms"],
+    assertOutput: (stdout) => {
+      expect(llmsCommandRows(stdout).length).toBeGreaterThan(1);
+    },
+  },
+  {
+    label: "root --help",
+    arguments: ["--help"],
+    assertOutput: assertRootHelp,
+  },
+  {
     label: "--help",
     arguments: ["list-cutter-sessions", "--help"],
     assertOutput: assertScopedHelp,
@@ -325,18 +373,6 @@ const KNOWN_COMMAND_DISCOVERY_CASES: readonly LazyDiscoveryCase[] = [
 ];
 
 const COMPLETE_CLI_DISCOVERY_CASES: readonly LazyDiscoveryCase[] = [
-  {
-    label: "root --help",
-    arguments: ["--help"],
-    assertOutput: assertRootHelp,
-  },
-  {
-    label: "root --llms",
-    arguments: ["--llms"],
-    assertOutput: (stdout) => {
-      expect(llmsCommandRows(stdout).length).toBeGreaterThan(1);
-    },
-  },
   {
     label: "unknown command --help",
     arguments: ["unknown-command-xyz", "--help"],
@@ -390,7 +426,7 @@ describe("lazy CLI discovery", () => {
   });
 
   processTest.for(KNOWN_COMMAND_DISCOVERY_CASES)(
-    "loads only the target registrar for known-command $label",
+    "avoids full CLI registration for $label",
     async ({ arguments: cliArguments, assertOutput }, { processes }) => {
       const home = await createTestTempDirectory("rea-cli-lazy-discovery-");
       const result = await runMonitoredDiscoveryCli(processes, cliArguments, {

@@ -30,10 +30,12 @@ import {
 import {
   CLI_DOCUMENT_OUTPUT_FORMATS,
   readCliOutputArguments,
-  renderCliDocument,
-  renderCliOutputArgumentError,
   type CliOutputArgumentValidation,
 } from "./cliOutput.js";
+import {
+  renderCliDocument,
+  renderCliOutputArgumentError,
+} from "./cliDocument.js";
 import { homeDirectoryFromEnvironment } from "../config/homeDirectory.js";
 import {
   mcpRegistrationOptionsSchema,

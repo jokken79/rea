@@ -6,9 +6,9 @@ import {
   parseCliGlobalArguments,
 } from "./cliBuiltinArguments.js";
 import {
+  type CliPreExecutionError,
   parseCliOutputArguments,
   readCliOutputArguments,
-  renderCliOutputArgumentError,
   renderEmptyFilteredCliOutput,
   renderVersionReport,
 } from "./cli/cliOutput.js";
@@ -39,6 +39,11 @@ export interface OneShotCliHost {
 const AMP_PROJECT_SCOPE_REFUSAL =
   "Amp does not support project-scoped registration. Run without --no-global to register Amp globally, or select a client with project settings. No client settings were changed.";
 
+const renderArgumentError = async (error: CliPreExecutionError) => {
+  const { renderCliOutputArgumentError } = await import("./cli/cliDocument.js");
+  return renderCliOutputArgumentError(error);
+};
+
 export const runOneShotCli = async (
   arguments_: readonly string[],
   host: OneShotCliHost,
@@ -53,12 +58,7 @@ export const runOneShotCli = async (
       ? parseCliOutputArguments([])
       : readCliOutputArguments(global);
   const outputArguments = outputOptions.validation;
-  const versionOutput = renderVersionReport(
-    outputOptions,
-    host.runtime,
-    host.stdoutIsTerminal,
-  );
-  const configurationError = cliConfigurationError(host.environment);
+  const configurationError = await cliConfigurationError(host.environment);
   if (
     configurationError !== undefined &&
     (global?.command[0] !== "doctor" || !outputArguments.ok)
@@ -68,10 +68,15 @@ export const runOneShotCli = async (
     return;
   }
   if (!outputArguments.ok) {
-    host.writeStdout(renderCliOutputArgumentError(outputArguments));
+    host.writeStdout(await renderArgumentError(outputArguments));
     host.setExitCode(1);
     return;
   }
+  const versionOutput = await renderVersionReport(
+    outputOptions,
+    host.runtime,
+    host.stdoutIsTerminal,
+  );
   if (versionOutput !== undefined) {
     host.writeStdout(versionOutput);
     return;
@@ -84,7 +89,7 @@ export const runOneShotCli = async (
       refusalFormat === "yaml"
     ) {
       host.writeStdout(
-        renderCliOutputArgumentError({
+        await renderArgumentError({
           format: refusalFormat,
           code: "AMP_PROJECT_SCOPE_UNSUPPORTED",
           message: AMP_PROJECT_SCOPE_REFUSAL,
@@ -118,7 +123,7 @@ export const runOneShotCli = async (
       const format = outputOptions.format;
       if (format === "json" || format === "jsonl" || format === "yaml")
         host.writeStdout(
-          renderCliOutputArgumentError({
+          await renderArgumentError({
             format,
             code: "CONFIGURATION_INVALID",
             message: configuration.error.message,
@@ -129,6 +134,24 @@ export const runOneShotCli = async (
       return;
     }
     ({ environment, savedDefaults } = configuration.value);
+  }
+
+  if (
+    global !== undefined &&
+    global.command.length <= 1 &&
+    global.flags.size === 1 &&
+    (global.flags.has("--help") ||
+      global.flags.has("-h") ||
+      global.flags.has("--llms")) &&
+    global.outputValues.length === 0
+  ) {
+    const { RECORDED_HELP } = await import("./cli/recordedHelp.js");
+    const name = global.command[0] ?? "";
+    if (RECORDED_HELP !== undefined && Object.hasOwn(RECORDED_HELP, name)) {
+      const page = RECORDED_HELP[name]!;
+      host.writeStdout(global.flags.has("--llms") ? page.llms : page.help);
+      return;
+    }
   }
 
   const { loadCliRuntime } = await import("./cliLoader.js");

@@ -72,7 +72,7 @@ import {
   type ClientRegistrationStatus,
 } from "./ClientRegistrationStatus.js";
 import type { ProviderRequestBudgetResolver } from "./ClientRegistrationEnvironment.js";
-import { invokingPackageRunner } from "./ClientRegistrationIdentity.js";
+import { invokingPackageRunner } from "./PackageRunner.js";
 import {
   copyableProviderRegistrationSettings,
   registrationSpelledSettings,

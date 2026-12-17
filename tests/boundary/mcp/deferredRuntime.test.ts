@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { spawnSync } from "node:child_process";
+import { processTest } from "../../support/process/processFixture.js";
 import {
   cp,
   mkdir,
@@ -11,6 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { resolve, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import { artifactMcpCall } from "../../../scripts/lib/artifact-e2e.mjs";
 import { closeVerifierResources } from "../../../scripts/lib/verifier-cleanup.mjs";
@@ -115,6 +116,42 @@ const connect = async (
   return { client, stderr: () => stderr };
 };
 
+it("loads deferred session tools only on request with the minimal profile", async () => {
+  const { client } = await connect("auto", {
+    REA_MCP_TOOL_CATALOG_PROFILE: "minimal",
+  });
+  const names = async () =>
+    (await client.listTools()).tools.map(({ name }) => name).sort();
+  const initial = ["binary_session", "discover_tools"];
+  expect(await names()).toEqual(initial);
+  const preview = await client.callTool({
+    name: "discover_tools",
+    arguments: { mode: "preview", query: "evidence", limit: 20 },
+  });
+  expect(preview.structuredContent).toMatchObject({
+    tools: expect.arrayContaining([{ name: "binary_session" }]),
+  });
+  const selected = ["open_binary", "close_binary", "get_evidence_bundle"];
+  for (const mode of ["preview", "activate"]) {
+    const result = await client.callTool({
+      name: "discover_tools",
+      arguments: { names: selected, mode },
+    });
+    expect(result.structuredContent).toMatchObject({
+      profile: "minimal",
+      mode,
+      loaded_count: mode === "preview" ? 2 : 5,
+      tools: selected.map((name) => ({ name })),
+    });
+    expect(await names()).toEqual(
+      mode === "preview" ? initial : [...initial, ...selected].sort(),
+    );
+  }
+  expect(
+    (await client.callTool({ name: "binary_session", arguments: {} })).isError,
+  ).not.toBe(true);
+});
+
 it.each([
   { mode: "legacy", environment: { REA_MCP_OUTPUT_SCHEMA_PROFILE: "off" } },
   { mode: "auto", environment: {} },
@@ -157,6 +194,7 @@ it.each([
     );
     if (discovery === undefined) throw new Error("Missing discover_tools");
     expect(discovery.inputSchema.properties).toEqual({
+      mode: { type: "string", enum: ["preview", "activate"] },
       query: { type: "string" },
       names: {
         type: "array",
@@ -589,14 +627,14 @@ globalThis.Date = class extends NativeDate {
   });
 });
 
-it.each([
+processTest.for([
   { level: "info", asynchronous: false, errorObject: true },
   { level: "info", asynchronous: true, errorObject: false },
   { level: "silent", asynchronous: false, errorObject: true },
 ])(
   "logs deferred startup failure with $level logging and asynchronous=$asynchronous",
-  ({ level, asynchronous, errorObject }) => {
-    const child = spawnSync(
+  async ({ level, asynchronous, errorObject }, { processes }) => {
+    const child = await processes.run(
       process.execPath,
       [
         "--input-type=module",
@@ -630,12 +668,9 @@ console.log(JSON.stringify({ result, output, closeCalls, unregistrations }));
       {
         cwd: process.cwd(),
         env: withCompileCache(process.env),
-        encoding: "utf8",
-        timeout: 10000,
       },
     );
-    expect(child.error).toBeUndefined();
-    expect(child.status, child.stderr).toBe(0);
+    expect(child.exitCode, child.stderr).toBe(0);
     expect(JSON.parse(child.stdout)).toEqual({
       result: 1,
       output: [`${SERVER_START_FAILED}\n`],
@@ -828,12 +863,12 @@ it("joins late transport publication and seals the deferred server registry befo
   }
 });
 
-it.each([
+processTest.for([
   { eagerResult: 0, exitCodes: [] as const, settled: "resolved" },
   { eagerResult: 1, exitCodes: [1] as const, settled: "rejected" },
 ])(
   "keeps eager startup result $eagerResult when close aborts during its cleanup",
-  async ({ eagerResult, exitCodes, settled }) => {
+  async ({ eagerResult, exitCodes, settled }, { processes }) => {
     const directory = await createTestTempDirectory("rea-deferred-startup-");
     const stub = join(directory, "eager-stub.mjs");
     const hook = join(directory, "register-eager-hook.mjs");
@@ -868,10 +903,10 @@ import { pathToFileURL } from "node:url";
 register(pathToFileURL(${JSON.stringify(resolver)}).href, import.meta.url);
 `,
     );
-    const child = spawnSync(
+    const child = await processes.run(
       process.execPath,
       [
-        `--import=${hook}`,
+        `--import=${pathToFileURL(hook).href}`,
         "--input-type=module",
         "--eval",
         `
@@ -932,12 +967,9 @@ console.log(JSON.stringify({
           ...process.env,
           EAGER_RESULT: String(eagerResult),
         }),
-        encoding: "utf8",
-        timeout: 15000,
       },
     );
-    expect(child.error).toBeUndefined();
-    expect(child.status, child.stderr).toBe(0);
+    expect(child.exitCode, child.stderr).toBe(0);
     const report = JSON.parse(child.stdout) as {
       readonly result: number;
       readonly exitCodes: readonly number[];
@@ -1011,59 +1043,63 @@ const copyCompiledPackage = async (prefix: string): Promise<string> => {
   return directory;
 };
 
-it("records the canonical catalog without a host account or ambient configuration", async () => {
-  const directory = await copyCompiledPackage("rea-catalog-without-account-");
-  await cp(
-    resolve("scripts/record-mcp-catalog.mjs"),
-    join(directory, "scripts/record-mcp-catalog.mjs"),
-  );
-  const temporary = join(directory, "temporary");
-  await mkdir(temporary);
-  const hook = `data:text/javascript,${encodeURIComponent(`
+processTest(
+  "records the canonical catalog without a host account or ambient configuration",
+  async ({ processes }) => {
+    const directory = await createTestTempDirectory(
+      "rea-catalog-without-account-",
+    );
+    await mkdir(join(directory, "dist"));
+    const temporary = join(directory, "temporary");
+    await mkdir(temporary);
+    const hook = `data:text/javascript,${encodeURIComponent(`
 import os from "node:os";
 import { syncBuiltinESMExports } from "node:module";
 os.userInfo = () => { throw new Error("Host account is unavailable"); };
 syncBuiltinESMExports();
 `)}`;
-  const child = spawnSync(
-    process.execPath,
-    [`--import=${hook}`, join(directory, "scripts/record-mcp-catalog.mjs")],
-    {
-      cwd: directory,
-      env: withCompileCache({
-        ...process.env,
-        HOME: join(directory, "ambient-home"),
-        USERPROFILE: join(directory, "ambient-home"),
-        TMPDIR: temporary,
-        TMP: temporary,
-        TEMP: temporary,
-        REA_MCP_INPUT_SCHEMA_PROFILE: "compact",
-        REA_MCP_OUTPUT_SCHEMA_PROFILE: "off",
-      }),
-      encoding: "utf8",
-      timeout: 30000,
-    },
-  );
-  expect(child.error).toBeUndefined();
-  expect(child.status, child.stderr).toBe(0);
-  expect(child.stdout).toBe("");
-  expect(child.stderr).toBe("");
-  expect(await readFile(join(directory, "dist/mcp-catalog.json"), "utf8")).toBe(
-    await readFile("dist/mcp-catalog.json", "utf8"),
-  );
-  expect(
-    await readFile(join(directory, "dist/recordedMcpCatalog.js"), "utf8"),
-  ).toBe(await readFile("dist/recordedMcpCatalog.js", "utf8"));
-  expect(await readdir(temporary)).toEqual([]);
-});
+    const child = await processes.run(
+      process.execPath,
+      [
+        `--import=${hook}`,
+        resolve("scripts/record-mcp-catalog.mjs"),
+        "--output",
+        "dist",
+      ],
+      {
+        cwd: directory,
+        env: withCompileCache({
+          ...process.env,
+          HOME: join(directory, "ambient-home"),
+          USERPROFILE: join(directory, "ambient-home"),
+          TMPDIR: temporary,
+          TMP: temporary,
+          TEMP: temporary,
+          REA_MCP_INPUT_SCHEMA_PROFILE: "compact",
+          REA_MCP_OUTPUT_SCHEMA_PROFILE: "off",
+        }),
+      },
+    );
+    expect(child.exitCode, child.stderr).toBe(0);
+    expect(child.stdout).toBe("");
+    expect(child.stderr).toBe("");
+    expect(
+      await readFile(join(directory, "dist/mcp-catalog.json"), "utf8"),
+    ).toBe(await readFile("dist/mcp-catalog.json", "utf8"));
+    expect(
+      await readFile(join(directory, "dist/recordedMcpCatalog.js"), "utf8"),
+    ).toBe(await readFile("dist/recordedMcpCatalog.js", "utf8"));
+    expect(await readdir(temporary)).toEqual([]);
+  },
+);
 
-it.each([
+processTest.for([
   { failures: ["client"], producerFails: false },
   { failures: ["client", "server", "session"], producerFails: true },
   { failures: [], producerFails: true },
 ])(
   "preserves producer failure=$producerFails and settles every recorder owner with cleanup failures=$failures",
-  async ({ failures, producerFails }) => {
+  async ({ failures, producerFails }, { processes }) => {
     const directory = await createTestTempDirectory("rea-catalog-cleanup-");
     const log = join(directory, "cleanup.jsonl");
     const temporary = join(directory, "temporary");
@@ -1128,19 +1164,20 @@ registerHooks({
   },
 });
 `)}`;
-    const child = spawnSync(process.execPath, [`--import=${hook}`, script], {
-      cwd: directory,
-      env: withCompileCache({
-        ...process.env,
-        TMPDIR: temporary,
-        TMP: temporary,
-        TEMP: temporary,
-      }),
-      encoding: "utf8",
-      timeout: 10000,
-    });
-    expect(child.error).toBeUndefined();
-    expect(child.status).toBe(1);
+    const child = await processes.run(
+      process.execPath,
+      [`--import=${hook}`, script],
+      {
+        cwd: directory,
+        env: withCompileCache({
+          ...process.env,
+          TMPDIR: temporary,
+          TMP: temporary,
+          TEMP: temporary,
+        }),
+      },
+    );
+    expect(child.exitCode).toBe(1);
     expect(
       (await readFile(log, "utf8"))
         .trim()
@@ -1174,33 +1211,35 @@ registerHooks({
   },
 );
 
-it("rejects a corrupted build-owned catalog before starting the connection", async () => {
-  const directory = await copyCompiledPackage("rea-corrupted-mcp-catalog-");
-  await writeFile(join(directory, "dist/mcp-catalog.json"), "{}");
-  const child = spawnSync(
-    process.execPath,
-    [join(directory, "scripts/rea.mjs"), "mcp"],
-    {
-      cwd: directory,
-      env: withCompileCache(process.env),
-      input: "",
-      encoding: "utf8",
-      timeout: 10000,
-    },
-  );
-  expect(child.error).toBeUndefined();
-  expect(child.status).toBe(1);
-  expect(child.stdout).toBe("");
-  expect(child.stderr).toBe(`${SERVER_START_FAILED}\n`);
-});
+processTest(
+  "rejects a corrupted build-owned catalog before starting the connection",
+  async ({ processes }) => {
+    const directory = await copyCompiledPackage("rea-corrupted-mcp-catalog-");
+    await writeFile(join(directory, "dist/mcp-catalog.json"), "{}");
+    const child = await processes.run(
+      process.execPath,
+      [join(directory, "scripts/rea.mjs"), "mcp"],
+      {
+        cwd: directory,
+        env: withCompileCache(process.env),
+        input: "",
+      },
+    );
+    expect(child.exitCode).toBe(1);
+    expect(child.stdout).toBe("");
+    expect(child.stderr).toBe(`${SERVER_START_FAILED}\n`);
+  },
+);
 
-it("keeps the outer SDK as the only raw-input owner during deferred materialization", () => {
-  const child = spawnSync(
-    process.execPath,
-    [
-      "--input-type=module",
-      "--eval",
-      `
+processTest(
+  "keeps the outer SDK as the only raw-input owner during deferred materialization",
+  async ({ processes }) => {
+    const child = await processes.run(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import { serveStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
@@ -1267,18 +1306,16 @@ try {
   console.log("ONE_INPUT_OWNER");
 } finally { release(); await close?.(); input.destroy(); output.destroy(); }
 `,
-    ],
-    {
-      cwd: process.cwd(),
-      env: withCompileCache(process.env),
-      encoding: "utf8",
-      timeout: 15000,
-    },
-  );
-  expect(child.error).toBeUndefined();
-  expect(child.status, child.stderr).toBe(0);
-  expect(child.stdout).toBe("ONE_INPUT_OWNER\n");
-});
+      ],
+      {
+        cwd: process.cwd(),
+        env: withCompileCache(process.env),
+      },
+    );
+    expect(child.exitCode, child.stderr).toBe(0);
+    expect(child.stdout).toBe("ONE_INPUT_OWNER\n");
+  },
+);
 
 it("distinguishes an exhausted production discovery page from an unmatched query", async () => {
   const { client } = await connect(

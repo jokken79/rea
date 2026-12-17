@@ -1,8 +1,8 @@
+import { currentClientRegistrationCommand } from "./application/ClientRegistrationIdentity.js";
 import {
-  currentClientRegistrationCommand,
   invokingPackageRunner,
   withoutPackageRunnerIdentity,
-} from "./application/ClientRegistrationIdentity.js";
+} from "./application/PackageRunner.js";
 import { UpdateCommandRunner } from "./application/UpdateCommandRunner.js";
 import { join } from "node:path";
 
@@ -18,6 +18,7 @@ import { systemSetupHost } from "./application/SetupHost.js";
 import { systemUninstallHost } from "./application/Uninstall.js";
 import { createSystemDoctorHost } from "./doctorRuntime.js";
 import { PRODUCT_IDENTITY } from "./identity.js";
+import { HOST_PLATFORM } from "./platform/HostPlatform.js";
 import { snapshotEnvironment } from "./process/snapshotEnvironment.js";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -56,7 +57,10 @@ it("plans setup and uninstall against selected home and client overrides", async
   vi.stubEnv("HOME", join(root, "ambient-home"));
   vi.stubEnv("CODEX_HOME", join(root, "ambient-codex"));
   vi.stubEnv("npm_command", "other");
-  const doctor = createDoctorHostFixture({ homeDirectory: environment.HOME });
+  const doctor = createDoctorHostFixture({
+    homeDirectory: environment.HOME,
+    platform: HOST_PLATFORM.platform,
+  });
   const host = systemSetupHost(doctor, environment);
   const result = await runSetup(
     {
@@ -85,7 +89,10 @@ it("plans setup and uninstall against selected home and client overrides", async
     ]),
   );
   expect(host.registrationCommand).toEqual(
-    currentClientRegistrationCommand({ platform: "win32", environment }),
+    currentClientRegistrationCommand({
+      platform: doctor.platform,
+      environment,
+    }),
   );
   const clients = await systemUninstallHost(
     environment.HOME,
