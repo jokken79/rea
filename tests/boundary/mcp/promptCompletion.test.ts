@@ -20,7 +20,7 @@ import {
   createEvidence,
   evidenceSubjectInput,
 } from "../../../src/domain/evidence.js";
-import { artifactInventorySubject } from "../../../src/domain/artifactInventoryEvidence.js";
+import * as artifactInventoryEvidence from "../../../src/domain/artifactInventoryEvidence.js";
 import {
   artifactInspectionResultSchema,
   createArtifactInspection,
@@ -232,12 +232,14 @@ describe("guided prompt completion from investigation records", () => {
     ]);
     expect(parses).toHaveBeenCalledTimes(2);
     expect(parses).toHaveBeenCalledWith(invalidCapture);
-    expect(await completion.complete("manifest", "agm_")).toEqual([
+    expect(await completion.complete("manifest", "ＡＧＭ_")).toEqual([
       inventory.manifest.manifest_id,
     ]);
-    expect(await completion.complete("occurrence", "occ_")).toEqual(
+    expect(await completion.complete("occurrence", "ＯＣＣ_")).toEqual(
       inventory.occurrences.map(({ occurrence_id }) => occurrence_id),
     );
+    expect(await completion.complete("manifest", "agm_z")).toEqual([]);
+    expect(await completion.complete("occurrence", "occ_z")).toEqual([]);
     expect(await completion.complete("unknown", "unk_")).toEqual([
       unknown.value.unknown_id,
     ]);
@@ -306,14 +308,27 @@ describe("guided prompt completion from retained records", () => {
       artifactInventoryResultSchema.parse(laterPage).occurrences.length,
     ).toBeGreaterThan(0);
 
-    expect(await completion.complete("manifest", "agm_")).toEqual([
-      completeInventory.manifest.manifest_id,
-    ]);
-    expect(await completion.complete("occurrence", "occ_")).toEqual(
-      completeInventory.occurrences
-        .map(({ occurrence_id }) => occurrence_id)
-        .sort(),
+    const parses = vi.spyOn(
+      artifactInventoryEvidence,
+      "parseArtifactInventoryEvidence",
     );
+    onTestFinished(() => {
+      parses.mockRestore();
+    });
+    const manifest = completeInventory.manifest.manifest_id;
+    const ids = completeInventory.occurrences
+      .map(({ occurrence_id }) => occurrence_id)
+      .sort();
+    expect(await completion.complete("manifest", "agm_")).toEqual([manifest]);
+    expect(await completion.complete("manifest", manifest)).toEqual([manifest]);
+    expect(await completion.complete("occurrence", "occ_")).toEqual(ids);
+    for (const id of ids) {
+      const exact = await completion.complete("occurrence", id.toUpperCase());
+      expect(exact).toEqual([id]);
+    }
+    expect(parses).toHaveBeenCalledTimes(2);
+    expect((await session.resetInvestigation()).ok).toBe(true);
+    expect(await completion.complete("occurrence", "")).toEqual([]);
 
     await session.close();
   });
@@ -462,7 +477,7 @@ const createPagedInspectionEvidence = async (
   ]);
   const inventoryResult = await inventoryArtifact(path);
   const source = createEvidence(
-    artifactInventorySubject(path, inventoryResult),
+    artifactInventoryEvidence.artifactInventorySubject(path, inventoryResult),
     fixtureProvider,
     {
       operation: "inventory_artifact",
