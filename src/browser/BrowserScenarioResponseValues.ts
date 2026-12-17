@@ -1,5 +1,5 @@
 import { decodeStrictUtf8 } from "../domain/strictUtf8.js";
-import { jsonPointerTokens } from "../domain/jsonPointer.js";
+import { jsonPointerTokens, jsonPointerValue } from "../domain/jsonPointer.js";
 import { visit, type JSONPath } from "jsonc-parser";
 import { isExactJsonNumber } from "../domain/exactJsonNumber.js";
 import { safeParseJson } from "../domain/safeJson.js";
@@ -29,26 +29,6 @@ export const parseScenarioValueJson = (text: string) =>
       ? Number.NaN
       : value,
   );
-
-export const responsePointerValue = (
-  value: unknown,
-  pointer: string,
-): unknown => {
-  let current = value;
-  for (const key of jsonPointerTokens(pointer)) {
-    if (Array.isArray(current)) {
-      if (!/^(?:0|[1-9][0-9]*)(?![\s\S])/u.test(key)) return undefined;
-      current = current[Number(key)];
-    } else if (
-      typeof current === "object" &&
-      current !== null &&
-      Object.hasOwn(current, key)
-    )
-      current = (current as Record<string, unknown>)[key];
-    else return undefined;
-  }
-  return current;
-};
 
 export const readResponseValues = (
   body: string | Uint8Array | undefined,
@@ -82,7 +62,7 @@ export const readResponseValues = (
     );
   const selected: ResponseValue[] = [];
   for (const entry of entries) {
-    const value = responsePointerValue(parsed.value, entry.json_pointer);
+    const value = jsonPointerValue(parsed.value, entry.json_pointer);
     if (value === undefined && missing === "ignore") continue;
     if (typeof value !== "string" && typeof value !== "number")
       return err(

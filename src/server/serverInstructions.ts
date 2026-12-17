@@ -2,19 +2,19 @@ import { UNTRUSTED_CONTENT_INSTRUCTIONS } from "./toolResultEncoding.js";
 import { recoveryInstructions } from "./recoveryInstructions.js";
 
 const TARGET_FREE_INSTRUCTIONS =
-  "REA provides reverse-engineering tools for local artifacts, native binaries, managed code, browser pages, and runtimes. Use the tool that directly answers the question; discover targets or inspect inventory only when needed. Tool results include inline Evidence and report their coverage and limitations.";
+  "REA analyzes local artifacts, native binaries, managed code, browser pages and runtimes. Answer directly. Discover targets or inventory only as needed. Check inline Evidence, coverage and limits.";
 
 const SESSION_LIFECYCLE_INSTRUCTIONS =
-  "An opened target persists across turns. When finished, export needed Evidence and call close_binary; its snapshot_path can retain analysis.";
+  "Targets persist across turns. Finish by exporting needed Evidence then calling close_binary (snapshot_path retains analysis).";
 
 const ACTIVE_TARGET_INSTRUCTIONS =
-  "REA analyzes the active reverse-engineering target. Use the analysis tool that answers the question directly. Search or list symbols when discovery is needed.";
+  "Use REA tools directly on the active target. Search or list symbols as needed.";
 
 const FUNCTION_DOSSIER_INSTRUCTIONS =
-  "analyze_function provides a function dossier, and focused procedure tools return individual facets.";
+  "Use analyze_function for a dossier or focused procedure tools for individual facets.";
 
 const EVIDENCE_INTERPRETATION_INSTRUCTIONS =
-  "Preserve caller-selected paths and returned IDs; do not rebase REA host paths onto the client workspace. An unresolved lookup or exhausted page with partial source coverage does not establish target absence.";
+  "Keep caller paths and returned IDs. Never rebase host paths onto the client workspace. Unresolved lookups and exhausted pages with partial coverage cannot prove absence.";
 
 export const serverInstructions = (
   hasSession: boolean,

@@ -28,6 +28,10 @@ a skill installed from repository main may describe capabilities absent from
 an older npm release. Keep complete inline Evidence when that server does not
 advertise retained references.
 
+When `discover_tools` advertises `mode`, use `preview` to search names without
+loading a page. Load known names together with `activate` if the client can
+refresh `tools/list`. Otherwise omit `mode` to receive input schemas directly.
+
 If tools are absent, a call is blocked by the client, or a required provider is
 unavailable, read [connection and recovery](references/connection-and-recovery.md).
 Diagnose the observed blocker, continue useful supported work, and resume the

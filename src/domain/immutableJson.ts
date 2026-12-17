@@ -40,6 +40,18 @@ const isArrayIndex = (key: string, length: number): boolean => {
   );
 };
 
+export const ownJsonMember = (snapshot: object, key: string): unknown => {
+  const descriptor = Object.getOwnPropertyDescriptor(snapshot, key);
+  if (descriptor === undefined || !Object.hasOwn(descriptor, "value"))
+    return undefined;
+  if (
+    !descriptor.enumerable ||
+    (Array.isArray(snapshot) && !isArrayIndex(key, snapshot.length))
+  )
+    return undefined;
+  return descriptor.value;
+};
+
 export const immutableJsonSnapshotMember = (
   snapshot: unknown,
   key: string,
@@ -50,15 +62,7 @@ export const immutableJsonSnapshotMember = (
     !immutableSnapshots.has(snapshot)
   )
     return undefined;
-  const descriptor = Object.getOwnPropertyDescriptor(snapshot, key);
-  if (descriptor === undefined || !Object.hasOwn(descriptor, "value"))
-    return undefined;
-  if (
-    !descriptor.enumerable ||
-    (Array.isArray(snapshot) && !isArrayIndex(key, snapshot.length))
-  )
-    return undefined;
-  const member = descriptor.value as JsonValue;
+  const member = ownJsonMember(snapshot, key) as JsonValue | undefined;
   if (typeof member === "object" && member !== null)
     immutableSnapshots.add(member);
   return member;

@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect } from "vitest";
 import { phaseArrival } from "../../support/lifecycleHarness.js";
 import { z } from "zod";
@@ -27,6 +27,13 @@ processTest(
     await writeFile(
       preload,
       `
+import { registerHooks } from "node:module";
+registerHooks({ resolve(specifier, context, next) {
+  const result = next(specifier, context);
+  if (result.url.endsWith("/dist/cli-runtime/cli.js"))
+    throw new Error("The shared worker loaded every CLI command at startup");
+  return result;
+} });
 const write = process.stdout.write.bind(process.stdout);
 const failure = new Error("selected CLI response frame write failed");
 process.stdout.write = (chunk, ...arguments_) => {
@@ -44,7 +51,7 @@ process.stdout.write = (chunk, ...arguments_) => {
     );
     const child = processes.spawn(process.execPath, [
       "--import",
-      preload,
+      pathToFileURL(preload).href,
       worker,
     ]);
     const closed = new Promise<void>((resolve) => {
@@ -109,7 +116,7 @@ process.stdout.write = (chunk, ...arguments_) => {
     );
     const child = processes.spawn(process.execPath, [
       "--import",
-      preload,
+      pathToFileURL(preload).href,
       worker,
     ]);
     const closed = new Promise<void>((resolve) => {

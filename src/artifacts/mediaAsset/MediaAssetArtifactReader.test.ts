@@ -200,6 +200,34 @@ describe("Ogg Opus headers", () => {
     },
   );
 
+  it.each([
+    [0, 0, 255, "zero streams"],
+    [1, 2, 0, "more coupled streams"],
+    [200, 56, 0, "exceeds 255"],
+    [1, 1, 2, "output 1 selects index 2"],
+  ] as const)(
+    "preserves inconsistent Opus routing (%i streams, %i coupled, index %i)",
+    async (streams, coupled, index, reason) => {
+      const packet = opusHeadPacket(2, 1, [streams, coupled, 0, index]);
+      const result = await read(
+        "ogg-opus",
+        Buffer.concat([
+          oggPage(0, 0n, packet, 2),
+          oggPage(1, 0n, opusTagsPacket(Buffer.from("enc")), 0),
+        ]),
+      );
+      expect(result.metadata).toMatchObject({
+        channel_mapping_table: {
+          stream_count: streams,
+          coupled_stream_count: coupled,
+          output_channel_map: [0, index],
+        },
+      });
+      expect(result.coverage[0]?.status).toBe("complete");
+      expectCoverageLimitation(result, reason);
+    },
+  );
+
   it.each([0, 3, 240])(
     "does not invent indexed routing for family %i",
     async (family) => {
@@ -639,6 +667,51 @@ describe("RIFF XMA2 headers", () => {
 
 describe("RIFF chunk framing", () => {
   const fmt = (): Buffer => riffXma2Fixture().subarray(12, 12 + 8 + 52);
+
+  it("finds XMA2 after padded and empty chunks and retains physical offsets", async () => {
+    const bytes = riff([
+      chunk("JUNK", Buffer.from([1, 2, 3])),
+      Buffer.alloc(1),
+      chunk("PAD ", Buffer.alloc(0)),
+      fmt(),
+      chunk("data", Buffer.alloc(4)),
+    ]);
+    const recognize = (end: number) =>
+      recognizeArtifactFormat(recognitionInput(bytes.subarray(0, end)))?.format;
+    expect(recognize(41)).not.toBe("riff-xma2");
+    expect(recognize(42)).toBe("riff-xma2");
+    const result = await read("riff-xma2", bytes);
+    expect(result.metadata).toMatchObject({
+      format_tag: 0x166,
+      samples_per_sec: 48_000,
+      chunks: [
+        { id: "JUNK", offset: 20, length: 3 },
+        { id: "PAD ", offset: 32, length: 0 },
+        { id: "fmt ", offset: 40, length: 52 },
+        { id: "data", offset: 100, length: 4 },
+      ],
+    });
+    expect(result.coverage).toEqual([{ status: "complete", limitations: [] }]);
+    await expect(
+      read("riff-xma2", bytes.subarray(0, 42)),
+    ).rejects.toMatchObject({
+      parseFailure: { kind: "truncated", offset: 40 },
+    });
+  });
+
+  it("does not claim embedded, out-of-form, late or superseded XMA2 tags", () => {
+    const pcm = fmt();
+    pcm.writeUInt16LE(1, 8);
+    for (const bytes of [
+      riff([chunk("JUNK", fmt())]),
+      Buffer.concat([riff([chunk("JUNK", Buffer.alloc(0))]), fmt()]),
+      riff([chunk("data", Buffer.alloc(2)), fmt()]),
+      riff([pcm, fmt()]),
+    ])
+      expect(recognizeArtifactFormat(recognitionInput(bytes))?.format).not.toBe(
+        "riff-xma2",
+      );
+  });
 
   it.each([
     {

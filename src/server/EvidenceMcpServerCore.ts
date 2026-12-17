@@ -1,3 +1,4 @@
+import type { ProgressiveProfile } from "../contracts/catalog/progressiveProfile.js";
 import type { AnalysisSettings } from "../application/AnalysisSettings.js";
 import { DEFAULT_MCP_MAX_INPUT_ELEMENTS } from "../config/mcpInputBudget.js";
 import {
@@ -229,7 +230,7 @@ export class EvidenceMcpServerCore extends RequestTrackingMcpServer {
     return this.progressiveCatalog?.identity ?? this.identity;
   }
 
-  enableProgressiveCatalog(): void {
+  enableProgressiveCatalog(profile: ProgressiveProfile = "hot-cold"): void {
     if (this.progressiveCatalog !== undefined) return;
     const { name, ...config } = DISCOVER_TOOLS;
     const adapter = super.registerTool(
@@ -257,6 +258,7 @@ export class EvidenceMcpServerCore extends RequestTrackingMcpServer {
         }
       },
       () => this.delivery,
+      profile,
     );
     this.discoveryTool = adapter;
     this.progressiveCatalog = catalog;

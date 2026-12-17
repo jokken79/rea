@@ -1,10 +1,10 @@
 import { projectInputIssues } from "../domain/inputIssueProjection.js";
 import { redactExplicitText } from "../domain/explicitSensitiveValues.js";
 import {
-  renderCliDocument,
   structuredOutputRequested,
   type ParsedCliOutputArguments,
 } from "./cliOutput.js";
+import { renderCliDocument } from "./cliDocument.js";
 import { estimateTokenCount } from "tokenx";
 import type { CliArgvFailure, CliFieldError } from "./argvParser.js";
 import type { CliCommandEntry } from "./commandRegistry.js";

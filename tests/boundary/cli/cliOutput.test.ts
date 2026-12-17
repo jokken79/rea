@@ -9,11 +9,13 @@ import { workspaceCliTest } from "../../support/cli/workspaceCliFixture.js";
 
 import { parseCliGlobalArguments } from "../../../src/cliBuiltinArguments.js";
 import {
-  renderCliOutputArgumentError,
-  renderCliDocument,
   renderVersionReport,
   parseCliOutputArguments,
 } from "../../../src/cli/cliOutput.js";
+import {
+  renderCliOutputArgumentError,
+  renderCliDocument,
+} from "../../../src/cli/cliDocument.js";
 
 const delimitedSelection = (
   format: "csv" | "tsv",
@@ -840,13 +842,13 @@ describe("version report rendering", () => {
     architecture: "x64",
   };
 
-  it("indents JSON for a terminal and compacts it when piped", () => {
-    const terminal = renderVersionReport(
+  it("indents JSON for a terminal and compacts it when piped", async () => {
+    const terminal = await renderVersionReport(
       parseCliOutputArguments(["--version", "--json"]),
       host,
       true,
     );
-    const piped = renderVersionReport(
+    const piped = await renderVersionReport(
       parseCliOutputArguments(["--version", "--json"]),
       host,
       false,

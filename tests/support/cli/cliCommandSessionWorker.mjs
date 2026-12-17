@@ -39,11 +39,10 @@ if (!(await compiledRuntimeExists(packageRoot, runtimeFiles))) {
   process.exit(1);
 }
 
-const { closeCliResources } = await import("../../../dist/cli-runtime/cli.js");
 const { runOneShotCli } =
   await import("../../../dist/cli-runtime/cliOneShot.js");
 /** @type {Array<() => unknown>} */
-const cleanupTasks = [closeCliResources];
+const cleanupTasks = [];
 
 const writeFrame = (value) =>
   new Promise((resolveWrite, rejectWrite) => {

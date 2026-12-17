@@ -9,23 +9,27 @@ export const digestCanonicalValue = (
   value: unknown,
   context = "Comparison",
   keys?: JsonKeyEncoder,
+  counted?: { bytes: number },
 ): string => {
   if (value === null || typeof value !== "object") {
     const encoded = canonicalScalarText(value);
     if (encoded === undefined)
       throw new TypeError(`${context} could not canonicalize data`);
+    if (counted) counted.bytes += Buffer.byteLength(encoded);
     return sha256Hex(encoded);
   }
   let streamingHash: Hash | undefined;
   let buffered = "";
   const flush = (): void => {
     if (buffered.length === 0) return;
+    if (counted) counted.bytes += Buffer.byteLength(buffered);
     (streamingHash ??= createHash("sha256")).update(buffered);
     buffered = "";
   };
   const emit = (part: string): void => {
     if (part.length >= 8192) {
       flush();
+      if (counted) counted.bytes += Buffer.byteLength(part);
       (streamingHash ??= createHash("sha256")).update(part);
       return;
     }
@@ -34,7 +38,10 @@ export const digestCanonicalValue = (
   };
   const encoded = emitCanonical(value, emit, new Set(), keys);
   if (!encoded) throw new TypeError(`${context} could not canonicalize data`);
-  if (streamingHash === undefined) return hash("sha256", buffered, "hex");
+  if (streamingHash === undefined) {
+    if (counted) counted.bytes += Buffer.byteLength(buffered);
+    return hash("sha256", buffered, "hex");
+  }
   flush();
   return streamingHash.digest("hex");
 };

@@ -19,7 +19,7 @@ import {
   type UpdateInstallation,
 } from "./Update.js";
 import { planIntegrationMaintenance } from "./UpdateMaintenance.js";
-import { withoutPackageRunnerIdentity } from "./ClientRegistrationIdentity.js";
+import { withoutPackageRunnerIdentity } from "./PackageRunner.js";
 import { fridaBindingReadiness } from "../frida/FridaBindingReadiness.js";
 import { UpdateCommandRunner } from "./UpdateCommandRunner.js";
 import { errorMessage } from "../kernel/errorMessage.js";

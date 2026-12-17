@@ -11,6 +11,14 @@ returned inline. When complete `inspect_binary_layout` or
 `inspect_analysis_view` for a summary, one section/symbol/module, or a stable
 page instead of repeating the producer.
 
+For a known field without a dedicated view, use `inspect_analysis_view`
+with `view: {"kind":"evidence-json","pointer":"/normalized_result/items/0"}`.
+Use an actual path from the selected record. Escape `~` as `~0` and `/` as
+`~1` in member names. Keep the pointer when following `coverage.next_offset`.
+Join the text pages and parse the selected JSON value. Coverage describes
+that value only. Omit the pointer to read the full record. For retained
+sources, set top-level `retain_page: false` for transient reads.
+
 For any logical Evidence source that advertises retained references, pass
 `{kind: "retained-evidence", evidence_id}` instead of copying the complete
 record back into a call. The same contract covers individual, optional, array

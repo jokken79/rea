@@ -1,3 +1,4 @@
+import type { ProgressiveProfile } from "../contracts/catalog/progressiveProfile.js";
 import type { RegisteredTool } from "@modelcontextprotocol/server";
 import type { z } from "zod";
 import {
@@ -14,7 +15,7 @@ import type { ToolResultDelivery } from "./ToolResultDelivery.js";
 import {
   DISCOVER_TOOLS,
   DISCOVERY_REFRESH_GUIDANCE,
-  HOT_TOOL_NAMES,
+  initialTools,
   progressiveCatalogIdentity,
   type CatalogIdentity,
 } from "../contracts/catalog/catalogDiscovery.js";
@@ -55,8 +56,9 @@ export class ProgressiveToolCatalog {
     identity: CatalogIdentity,
     private readonly batchChanges: (change: () => void) => void,
     private readonly delivery: () => ToolResultDelivery,
+    private readonly profile: ProgressiveProfile,
   ) {
-    this.identity = progressiveCatalogIdentity(identity);
+    this.identity = progressiveCatalogIdentity(identity, profile);
     const tools = new Map<string, CatalogListing>();
     for (const [name, registered] of registrations)
       if (registered.enabled) tools.set(name, catalogListing(registered));
@@ -70,7 +72,7 @@ export class ProgressiveToolCatalog {
   reset(): void {
     this.batchChanges(() => {
       for (const [name, { registered }] of this.tools) {
-        if (registered.enabled && !HOT_TOOL_NAMES.has(name))
+        if (registered.enabled && !initialTools(this.profile).has(name))
           registered.disable();
       }
     });
@@ -133,19 +135,21 @@ export class ProgressiveToolCatalog {
     const matches = names ?? this.rankMatches(input.query);
     const page =
       names ?? matches.slice(input.offset, input.offset + input.limit);
+    const preview = input.mode === "preview" || !input.load;
     const selected = page.map((name) => ({
       name,
-      ...this.inventory.get(name)!,
+      tool: this.inventory.get(name)!,
     }));
     let loadedCount = 0;
     for (const { registered } of this.inventory.values()) {
       if (registered.enabled) loadedCount += 1;
     }
-    for (let i = 0; i < selected.length; i++) {
-      if (input.load && !selected[i]!.registered.enabled) loadedCount += 1;
-    }
+    if (!preview)
+      for (const { tool } of selected)
+        if (!tool.registered.enabled) loadedCount += 1;
     const result: z.infer<typeof DISCOVER_TOOLS.outputSchema> = {
-      profile: "hot-cold",
+      profile: this.profile,
+      ...(input.mode === undefined ? {} : { mode: input.mode }),
       inventory_count: this.inventory.size,
       loaded_count: loadedCount,
       total_matches: matches.length,
@@ -153,23 +157,27 @@ export class ProgressiveToolCatalog {
         names === undefined && input.offset + page.length < matches.length
           ? input.offset + page.length
           : null,
-      tools: selected.map(
-        ({ name, description, fullDescription, registered }) => ({
+      tools: selected.map(({ name, tool }) => {
+        if (input.mode !== undefined) return { name };
+        const { description, fullDescription, registered } = tool;
+        return {
           name,
           description: names !== undefined ? fullDescription : description,
           ...(input.load
             ? { input_schema: this.inputSchemaFor(registered) }
             : {}),
-        }),
-      ),
+        };
+      }),
       next_step:
         selected.length === 0
           ? matches.length === 0
-            ? "No matches. Try fewer or different task keywords, or browse without query."
-            : "No remaining matches at this offset. Use offset 0 to restart this query, or select an earlier offset."
-          : !input.load
-            ? "Use discover_tools with the exact names of the tools you want to load."
-            : `Call the returned tool by its original name using input_schema. ${DISCOVERY_REFRESH_GUIDANCE}`,
+            ? "No matches. Change keywords or omit query to browse."
+            : "Page exhausted. Restart at offset 0 or use an earlier offset."
+          : preview
+            ? "Resubmit exact names without mode or load to get schemas."
+            : input.mode === "activate"
+              ? "Refresh tools/list before calling loaded tools."
+              : `Call the returned tool by its original name using input_schema. ${DISCOVERY_REFRESH_GUIDANCE}`,
     };
     const payload = ownedJsonObjectSchema.parse(result);
     const delivery = this.delivery();
@@ -197,11 +205,10 @@ export class ProgressiveToolCatalog {
         ),
         false,
       );
-    if (input.load)
+    if (!preview)
       this.batchChanges(() => {
-        for (const { registered } of selected) {
-          if (!registered.enabled) registered.enable();
-        }
+        for (const { tool } of selected)
+          if (!tool.registered.enabled) tool.registered.enable();
       });
     return {
       content: [{ type: "text" as const, text: encoded.text }],

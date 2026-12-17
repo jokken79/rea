@@ -143,6 +143,12 @@ const DEFERRED_IMPORTS = [
   },
 ] as const;
 
+const bundledSemver = {
+  name: "semver",
+  path: "/node_modules/semver/internal/constants.js",
+  bundledSource: true,
+} as const;
+
 const HEAVY_SHARED_MODULES = [
   {
     name: "analysis-view-service",
@@ -242,6 +248,28 @@ const evaluate = (source: string): readonly string[] => [
 ];
 
 describe("CLI startup imports", () => {
+  it("loads the structured runtime report only when version formatting needs it", async () => {
+    const markers = [
+      bundledSemver,
+      { name: "version-report", path: "/dist/domain/versionReport.js" },
+      { name: "toon", path: "/node_modules/@toon-format/" },
+    ];
+    const version = ["scripts/rea.mjs", "--version"];
+    expect(await resolvedPackages(version, markers)).toEqual(new Set());
+    const report = await resolvedPackages([...version, "--json"], markers);
+    expect(report).toContain("version-report");
+    expect(report).toContain("semver");
+  });
+
+  it("keeps package registration checks out of single-command help", async () => {
+    expect(
+      await resolvedPackages(
+        ["scripts/rea.mjs", "inspect-analysis-view", "--help"],
+        [bundledSemver],
+      ),
+    ).toEqual(new Set());
+  });
+
   it("detects each deferred package when its command code loads", async () => {
     await expect(
       resolvedPackages(
@@ -558,13 +586,13 @@ describe("Bundled heavy startup controls", () => {
   it("detects bundled heavy modules through native command and AnalysisView runs", async () => {
     await expect(
       resolvedPackages(
-        ["scripts/rea.mjs", "match-native-functions", "--help"],
+        ["scripts/rea.mjs", "match-native-functions", "--help", "--json"],
         HEAVY_SHARED_MODULES,
       ),
     ).resolves.toContain("session-tool-contracts");
     await expect(
       resolvedPackages(
-        ["scripts/rea.mjs", "inspect-analysis-view", "--help"],
+        ["scripts/rea.mjs", "inspect-analysis-view", "--help", "--json"],
         HEAVY_SHARED_MODULES,
       ),
     ).resolves.toContain("analysis-view-result");
@@ -601,7 +629,7 @@ describe("Bundled heavy startup controls", () => {
     expect(viewResolved).toContain("analysis-view-service");
     expect(viewResolved).toContain("analysis-view-result");
     const appContractResolved = await resolvedPackages(
-      ["scripts/rea.mjs", "trace-application-feature", "--help"],
+      ["scripts/rea.mjs", "trace-application-feature", "--help", "--json"],
       HEAVY_SHARED_MODULES,
     );
     expect(appContractResolved).toContain("application-tool-contracts");
@@ -609,6 +637,9 @@ describe("Bundled heavy startup controls", () => {
 
   it("does not load AnalysisView, session, or application contract barrels for single-command startup", async () => {
     for (const command of [
+      "match-native-functions",
+      "inspect-analysis-view",
+      "trace-application-feature",
       "inspect-uefi-nvram",
       "inspect-sqlite-database",
       "inspect-wasm-artifact",

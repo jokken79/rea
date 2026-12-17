@@ -523,7 +523,7 @@ export const analysisViewResultSchema = z.discriminatedUnion("kind", [
     text: z
       .string()
       .describe(
-        "This page of the parent Evidence JSON text; join pages in offset order.",
+        "JSON text of the selected value or whole Evidence. Join pages in offset order.",
       ),
   }),
   playwrightTracePageViewResultSchema,

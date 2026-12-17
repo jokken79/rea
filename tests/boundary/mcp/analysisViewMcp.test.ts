@@ -473,7 +473,7 @@ it("directs unsupported parent views to the evidence-json view", async () => {
     {
       operation: "inspect_recorded_crash",
       parameters: {},
-      result: { path: "/artifacts/crash.core" },
+      result: { path: "/artifacts/crash.core", "a/b": { "~": [false, null] } },
     },
   );
   expect(session.recordEvidence(parent).ok).toBe(true);
@@ -516,6 +516,40 @@ it("directs unsupported parent views to the evidence-json view", async () => {
       coverage: { exhausted: true },
     });
     expect(JSON.parse((view as { text: string }).text)).toEqual(parent);
+    const pointer = "/normalized_result/a~1b/~0/1";
+    const selected = await client.callTool({
+      name: "inspect_analysis_view",
+      arguments: { source, view: { kind: "evidence-json", pointer } },
+    });
+    expect(selected.isError, JSON.stringify(selected.content)).not.toBe(true);
+    expect(
+      parseEvidence(selected.structuredContent).normalized_result,
+    ).toMatchObject({
+      parent_evidence_id: parent.evidence_id,
+      view: { pointer },
+      text: "null",
+      coverage: { exhausted: true, total: 4 },
+    });
+  }
+  for (const pointer of [
+    "missing-slash",
+    "/~2",
+    "/toString",
+    "/normalized_result/a~1b/~0/01",
+    "/normalized_result/a~1b/~0/length",
+    "/normalized_result/a~1b/~0/2",
+  ]) {
+    const response = await client.callTool({
+      name: "inspect_analysis_view",
+      arguments: {
+        source: { kind: "retained-evidence", evidence_id: parent.evidence_id },
+        view: { kind: "evidence-json", pointer },
+      },
+    });
+    expect(parseMcpToolError(response).error).toMatchObject({
+      code: "invalid_request",
+      details: { issues: [{ path: ["view", "pointer"] }] },
+    });
   }
 });
 

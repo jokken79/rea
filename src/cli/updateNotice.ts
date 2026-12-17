@@ -26,7 +26,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
-import { invokingPackageRunner } from "../application/ClientRegistrationIdentity.js";
+import { invokingPackageRunner } from "../application/PackageRunner.js";
 
 export const UPDATE_CHECK_FLAG = "--incur-update-check";
 

@@ -19,6 +19,7 @@ const [
 
 const home = await mkdtemp(join(tmpdir(), "rea-cli-commands-"));
 const recorded = {};
+const pages = Object.create(null);
 try {
   const registrations = await Promise.all(
     CLI_REGISTRATION_ORDER.map(async (id) => {
@@ -39,7 +40,7 @@ try {
       };
     }),
   );
-  createCliShell({
+  const cli = createCliShell({
     selectedEnvironment: {
       PATH: process.env.PATH,
       HOME: home,
@@ -51,6 +52,26 @@ try {
     registrations,
     createAnalysis: createDirectAnalysis,
   });
+  for (const name of ["", ...Object.keys(recorded).sort()]) {
+    const render = async (flag) => {
+      let page = "";
+      await cli.serve(name === "" ? [flag] : [name, flag], {
+        stdout: (text) => {
+          page += text;
+        },
+        exit: (code) => {
+          if (code !== 0) throw new Error(`Help failed for ${name}: ${code}`);
+        },
+      });
+      if (!page || page.includes(home))
+        throw new Error(`Missing or host-dependent help for ${name}`);
+      return page;
+    };
+    pages[name] = {
+      help: await render("--help"),
+      llms: await render("--llms"),
+    };
+  }
 } finally {
   await rm(home, { recursive: true, force: true });
 }
@@ -58,6 +79,11 @@ if (Object.keys(recorded).length === 0)
   throw new Error("No CLI commands were registered");
 const sorted = Object.fromEntries(
   Object.entries(recorded).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+);
+await writeFile(
+  join(compiled, "cli/recordedHelp.js"),
+  `export const RECORDED_HELP = Object.freeze(${JSON.stringify(pages)});\n`,
+  "utf8",
 );
 await writeFile(
   join(compiled, "recordedCliCommandRegistrations.js"),

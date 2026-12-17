@@ -11,10 +11,12 @@ import {
   CLI_DOCUMENT_OUTPUT_FORMATS,
   readCliOutputArguments,
   structuredOutputRequested,
-  renderCliDocument,
-  renderCliOutputArgumentError,
   type CliOutputFormat,
 } from "./cliOutput.js";
+import {
+  renderCliDocument,
+  renderCliOutputArgumentError,
+} from "./cliDocument.js";
 import { formatCliOutput } from "./cliOutputFormatter.js";
 import { estimateTokenCount } from "tokenx";
 import { jsonLinesErrorRecord } from "./jsonLines.js";

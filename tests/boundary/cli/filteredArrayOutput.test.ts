@@ -9,10 +9,8 @@ import { expect, it } from "vitest";
 import { parseAllDocuments } from "yaml";
 
 import { formatCliOutput } from "../../../src/cli/cliOutputFormatter.js";
-import {
-  parseCliOutputArguments,
-  renderCliDocument,
-} from "../../../src/cli/cliOutput.js";
+import { parseCliOutputArguments } from "../../../src/cli/cliOutput.js";
+import { renderCliDocument } from "../../../src/cli/cliDocument.js";
 import { createCliResultOutput } from "../../../src/cli/cliResultOutput.js";
 
 const parseJsonLines = (text: string): unknown[] =>

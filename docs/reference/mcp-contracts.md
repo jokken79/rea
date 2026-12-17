@@ -2664,6 +2664,11 @@ clients that refresh `tools/list` after `notifications/tools/list_changed`.
 The default, `full`, retains the complete upfront advertisement. Restart the
 server to change profiles. See [client configuration](../getting-started/client-configuration.md#hotcold-catalogs).
 
+With `REA_MCP_TOOL_CATALOG_PROFILE=minimal`, the initial list contains only
+`discover_tools` and, when in scope, `binary_session`. Load `open_binary`,
+`close_binary` and `get_evidence_bundle` by name when needed. Both progressive
+profiles require the same client refresh support and respect tool families.
+
 Hot/cold initially advertises `binary_session`, `open_binary`, `close_binary`,
 `get_evidence_bundle`, and the adapter's `discover_tools`.
 `inspect_analysis_view` is loaded on demand like other analysis tools. When a
@@ -2674,7 +2679,7 @@ cross-domain view contract. Each loaded tool keeps canonical result validation
 and the selected [output schema profile](#output-schemas).
 An explicit tool-family scope can remove any of those domain tools.
 `discover_tools` searches canonical names and descriptions using case-insensitive
-words, or accepts exact `names`. It loads the matching page and returns names
+words, or accepts exact `names`. By default it loads the matching page and returns names
 and abbreviated descriptions with their configured input schemas, so the next
 call can use the returned arguments contract. Output schemas, when the
 selected profile lists them, remain in `tools/list`. Search defaults to three results, allows up to
@@ -2689,6 +2694,16 @@ load. A normal search loads the matching page in one call.
 Search ranks tools that match all words first, then partial matches by matched
 word count, name matches, and canonical name; try fewer or different keywords
 when no word matches.
+
+For a broad search, use `{"mode":"preview","query":"evidence","limit":10}`.
+The page contains names only. Preview keeps the current catalog unchanged and
+sends no list-change notification. Pass the chosen names without a mode to
+receive schemas directly. Clients that refresh their tool list can instead use
+`{"mode":"activate","names":["inspect_artifact","inspect_analysis_view"]}`
+and read the schemas once from the refreshed `tools/list`. Activation returns
+names only and enables the same tools as default discovery. Both modes accept
+the same selectors, respect family scope and report the resulting loaded count.
+
 Both reply representations must fit the configured response budget before any
 tools load. An oversized page returns a resource constraint; reduce `limit` or
 request fewer exact names and retry. Input schemas are retained in full within

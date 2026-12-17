@@ -1,7 +1,6 @@
 import { createCatalogIdentity } from "./catalogIdentity.js";
 import {
-  DISCOVER_TOOLS,
-  HOT_TOOL_NAMES,
+  initialToolNames,
   progressiveCatalogIdentity,
 } from "./catalogDiscovery.js";
 import { contractsForToolFamilies } from "../toolFamilies.js";
@@ -29,11 +28,11 @@ const binarySessionOutputJsonSchema = (): Record<string, unknown> =>
 export const buildLiveMcpDoctorExpectation = (
   selection: ReadonlySet<string> | undefined,
   outputSchemaProfile: McpOutputSchemaProfile,
-  progressive: boolean,
+  progressive: import("./progressiveProfile.js").ProgressiveProfile | undefined,
 ): McpDoctorCatalogExpectation => {
   const key = `${
     selection === undefined ? "*" : [...selection].sort().join(",")
-  }|${outputSchemaProfile}|${progressive ? "1" : "0"}`;
+  }|${outputSchemaProfile}|${progressive ?? "full"}`;
   const cached = liveExpectationCache.get(key);
   if (cached !== undefined) return cached;
   const contracts = contractsForToolFamilies(selection);
@@ -44,16 +43,14 @@ export const buildLiveMcpDoctorExpectation = (
     promptContracts,
   });
   const expectation: McpDoctorCatalogExpectation = Object.freeze({
-    catalog: progressive ? progressiveCatalogIdentity(catalog) : catalog,
+    catalog: progressive
+      ? progressiveCatalogIdentity(catalog, progressive)
+      : catalog,
     expectedToolNames: Object.freeze(
-      progressive
-        ? [
-            ...contracts
-              .map(({ name }) => name)
-              .filter((name) => HOT_TOOL_NAMES.has(name)),
-            DISCOVER_TOOLS.name,
-          ]
-        : contracts.map(({ name }) => name),
+      initialToolNames(
+        contracts.map(({ name }) => name),
+        progressive,
+      ),
     ),
     expectedPromptNames: Object.freeze(promptContracts.map(({ name }) => name)),
     binarySessionOutputSchema: binarySessionOutputJsonSchema(),

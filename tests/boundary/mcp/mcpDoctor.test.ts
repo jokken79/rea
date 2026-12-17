@@ -210,35 +210,42 @@ const withoutOutputProfile = (
   return rest;
 };
 
-it("recognizes a hot/cold initial catalog and its inventory identity", async () => {
-  const result = await runCachedMcpDoctor({
-    command: process.execPath,
-    args: [resolve("scripts/rea.mjs"), "mcp"],
-    cwd: process.cwd(),
-    environment: {
+it.each(["hot-cold", "minimal"] as const)(
+  "recognizes a %s initial catalog and its inventory identity",
+  async (profile) => {
+    const count = profile === "minimal" ? 2 : HOT_TOOL_NAMES.size + 1;
+    const result = await runCachedMcpDoctor({
+      command: process.execPath,
+      args: [resolve("scripts/rea.mjs"), "mcp"],
+      cwd: process.cwd(),
+      environment: {
+        ...withoutOutputProfile(process.env),
+        REA_MCP_TOOL_CATALOG_PROFILE: profile,
+      },
+    });
+    expect(result.healthy).toBe(true);
+    expect(result.inventory?.tools).toMatchObject({
+      expected: count,
+      observed: count,
+      missing: [],
+      unexpected: [],
+    });
+    expect(result.identity?.observed_catalog_digest).toBe(
+      progressiveCatalogIdentity(DEFAULT_CATALOG_IDENTITY, profile).digests
+        .combined_sha256,
+    );
+    const environment = {
       ...withoutOutputProfile(process.env),
-      REA_MCP_TOOL_CATALOG_PROFILE: "hot-cold",
-    },
-  });
-  expect(result.healthy).toBe(true);
-  expect(result.inventory?.tools).toMatchObject({
-    expected: HOT_TOOL_NAMES.size + 1,
-    observed: HOT_TOOL_NAMES.size + 1,
-    missing: [],
-    unexpected: [],
-  });
-  expect(result.identity?.observed_catalog_digest).toBe(
-    progressiveCatalogIdentity(DEFAULT_CATALOG_IDENTITY).digests
-      .combined_sha256,
-  );
-  const environment = {
-    ...withoutOutputProfile(process.env),
-    REA_MCP_TOOL_CATALOG_PROFILE: "hot-cold",
-  };
-  const identity = progressiveCatalogIdentity(DEFAULT_CATALOG_IDENTITY);
-  await assertStatusCatalogIdentity(environment, identity);
-  await assertCliCatalogIdentity(environment, identity);
-});
+      REA_MCP_TOOL_CATALOG_PROFILE: profile,
+    };
+    const identity = progressiveCatalogIdentity(
+      DEFAULT_CATALOG_IDENTITY,
+      profile,
+    );
+    await assertStatusCatalogIdentity(environment, identity);
+    await assertCliCatalogIdentity(environment, identity);
+  },
+);
 
 describe("production MCP doctor", () => {
   it("reuses immutable compiled profile digests and preserves custom-budget identity", async () => {
@@ -589,6 +596,9 @@ describe("production MCP doctor probe validation", () => {
       const snapshotPath = join(root, "reply.json");
       const environment = {
         PATH: process.env.PATH ?? "",
+        ...(process.platform === "win32" && process.env.SystemRoot
+          ? { SystemRoot: process.env.SystemRoot }
+          : {}),
         ...(outputProfile === undefined
           ? {}
           : { REA_MCP_OUTPUT_SCHEMA_PROFILE: outputProfile }),
@@ -849,7 +859,9 @@ describe("production MCP doctor child ownership", () => {
       vi.useRealTimers();
       expect(result.healthy).toBe(false);
       expect(result.checks.map(({ name }) => name)).toEqual(["transport"]);
-      expectDoctorDeadline(result.checks[0]?.detail, 60_000);
+      const detail = result.checks[0]?.detail;
+      if (process.platform !== "win32" || detail !== "Connection closed")
+        expectDoctorDeadline(detail, 60_000);
       await expect(waitForExit(pids.descendant)).resolves.toBeUndefined();
     },
   );

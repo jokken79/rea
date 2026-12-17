@@ -12,6 +12,7 @@ import { closeVerifierResources } from "../../scripts/lib/verifier-cleanup.mjs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, onTestFinished } from "vitest";
 import { createMcpSchemaValidation } from "./mcpSchemaValidation.js";
+import { runningTestDeadline } from "../support/runningTestDeadline.js";
 import { createSharedMcpSession } from "../support/mcp/sharedMcpSession.js";
 import {
   applyCompleteEvidenceByDefault,
@@ -35,6 +36,11 @@ export const localToolsMcpEnvironment = (
   GHIDRA_INSTALL_DIR: process.execPath,
   ...environment,
 });
+
+const requestDeadline = () => {
+  const timeout = runningTestDeadline();
+  return timeout === undefined ? {} : { timeout };
+};
 
 export async function connectLocalToolsMcp(
   environment: Readonly<Record<string, string>> = {},
@@ -75,8 +81,8 @@ export async function connectLocalToolsMcp(
     ]);
     if (ownedHome !== undefined) await removeTestWorkspace(ownedHome.root);
   });
-  await client.connect(transport);
-  const tools = (await client.listTools()).tools;
+  await client.connect(transport, requestDeadline());
+  const tools = (await client.listTools(undefined, requestDeadline())).tools;
   const definitions = new Map(
     tools.map((tool) => [tool.name, withCanonicalOutputSchema(tool)]),
   );
@@ -89,6 +95,7 @@ export async function connectLocalToolsMcp(
     const response = await client.callTool(
       { name, arguments: arguments_ },
       {
+        ...requestDeadline(),
         ...options,
         ...(definition === undefined ? {} : { toolDefinition: definition }),
       },

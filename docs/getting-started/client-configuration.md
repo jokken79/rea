@@ -201,6 +201,11 @@ rea setup --client codex --tool-catalog-profile hot-cold --dry-run
 rea setup --client codex --tool-catalog-profile hot-cold
 ```
 
+For a smaller starting list, use `--tool-catalog-profile minimal` instead.
+It starts with tool search and session status if allowed. Your agent can load
+other tools together by name. Choose this when you rarely open binaries or
+fetch evidence bundles. If your app cannot refresh its tools, keep `full`.
+
 The plan shows `REA_MCP_TOOL_CATALOG_PROFILE=hot-cold` before approval. This
 selects server catalog loading; enable and verify the client's catalog refresh
 separately. Setup preserves its existing feature flags and tool approval lists.

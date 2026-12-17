@@ -34,7 +34,7 @@ export interface CompactedInputSchema {
 const INPUT_EXPANSION_MAX_BYTES = 13 * 1024;
 
 const INPUT_REDUCED_ANNOTATION =
-  "Advertised in reduced form by the compact input schema profile; the server still validates complete canonical inputs.";
+  "Reduced inputs (compact input schema profile). Full canonical validation.";
 
 const retainRootPropertyGuidance = (
   schema: Record<string, unknown>,
@@ -60,8 +60,7 @@ const retainRootPropertyGuidance = (
   return { ...stripped, properties };
 };
 
-const INPUT_PRUNED_GUIDANCE =
-  "Nested fields past the advertised schema depth are omitted; the server validates the complete input.";
+const INPUT_PRUNED_GUIDANCE = "Deeper fields omitted. Full validation.";
 
 const EXAMPLE_GUIDANCE_MAX_BYTES = 1024;
 

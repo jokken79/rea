@@ -108,7 +108,7 @@ const registerSetupCommand = (
       toolCatalogProfile: mcpToolCatalogProfileSchema
         .optional()
         .describe(
-          "MCP catalog: full advertises every in-scope tool; hot-cold loads tools on demand and requires client catalog refresh. Omit to preserve the saved profile, or use full if none is saved. Restart the client after changing it.",
+          "Choose full for all tools, hot-cold for common tools, or minimal for session status and tool search. The last two need a client that refreshes its tool list. Omit to preserve the saved profile, or use full if none is saved. Restart the client after changing it.",
         ),
       allDetected: z
         .boolean()

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { isProgressiveProfile } from "./config/mcpToolCatalogProfile.js";
 import { snapshotEnvironment } from "./process/snapshotEnvironment.js";
 import { HOST_PLATFORM } from "./platform/HostPlatform.js";
 import {
@@ -108,7 +109,7 @@ export const run = async (
   const recordedOutputCatalog = true;
   const scopedProgressiveCatalog =
     config.value.mcpToolFamilies !== undefined &&
-    config.value.mcpToolCatalogProfile === "hot-cold";
+    isProgressiveProfile(config.value.mcpToolCatalogProfile);
   if (
     RECORDED_MCP_CATALOG_SHA256 !== undefined &&
     dependencies.transport !== "http" &&

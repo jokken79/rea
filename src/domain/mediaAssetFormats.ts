@@ -37,20 +37,43 @@ export const hasOggOpusHeader = (prefix: Uint8Array): boolean => {
   );
 };
 
-const RIFF_XMA2_SIGNATURE_BYTES = 22;
+export const riffChunkHeader = (header: Uint8Array, at: number) => {
+  const id = String.fromCharCode(
+    header[0]!,
+    header[1]!,
+    header[2]!,
+    header[3]!,
+  );
+  const length = readUint32At(header, 4, true);
+  const offset = at + 8;
+  const payloadEnd = offset + length;
+  return {
+    chunk: { id, offset, length },
+    payloadEnd,
+    alignedEnd: payloadEnd + (length & 1),
+  };
+};
+
 export const hasRiffXma2Header = (prefix: Uint8Array): boolean => {
-  if (!matchesMagic(prefix, RIFF_MAGIC)) return false;
-  if (prefix.length < RIFF_XMA2_SIGNATURE_BYTES) return false;
+  if (prefix.length < 12 || !matchesMagic(prefix, RIFF_MAGIC)) return false;
   if (!matchesMagic(prefix.subarray(8), WAVE_MAGIC)) return false;
-  if (
-    prefix[12] !== 0x66 ||
-    prefix[13] !== 0x6d ||
-    prefix[14] !== 0x74 ||
-    prefix[15] !== 0x20
-  )
-    return false;
-  if (readUint32At(prefix, 16, true) < 16) return false;
-  return readUint16At(prefix, 20, true) === WAVE_FORMAT_XMA2;
+  const end = Math.min(prefix.length, 8 + readUint32At(prefix, 4, true));
+  let at = 12;
+  while (at + 8 <= end) {
+    const { chunk, alignedEnd } = riffChunkHeader(
+      prefix.subarray(at, at + 8),
+      at,
+    );
+    if (chunk.id === "data") return false;
+    if (chunk.id === "fmt ")
+      return (
+        chunk.length >= 16 &&
+        chunk.offset + 2 <= end &&
+        readUint16At(prefix, chunk.offset, true) === WAVE_FORMAT_XMA2
+      );
+    at = alignedEnd;
+  }
+  return false;
 };
 
 export const hasBink2Header = (prefix: Uint8Array): boolean => {

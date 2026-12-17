@@ -1,4 +1,5 @@
 import { addAbortListener } from "node:events";
+import { jsonPointerValue } from "../domain/jsonPointer.js";
 import { Deadline } from "../domain/deadline.js";
 import { jsonStringByteLength } from "../domain/jsonStringByteLength.js";
 import { jsonValueByteLength } from "../domain/jsonValueByteLength.js";
@@ -6,7 +7,6 @@ import type { JsonValue } from "../domain/jsonValue.js";
 import {
   MAX_SAVED_RESPONSE_CHARACTERS,
   MAX_SAVED_RESPONSE_BYTES,
-  responsePointerValue,
   parseScenarioValueJson,
   readResponseValues,
   readBoundedResponseBody,
@@ -107,7 +107,7 @@ const readPageValue = async (
           `Request step ${stepId}: local storage ${value.key} is not JSON.`,
         );
       }
-      const selected = responsePointerValue(parsed.value, value.json_pointer);
+      const selected = jsonPointerValue(parsed.value, value.json_pointer);
       if (typeof selected === "number" && !Number.isFinite(selected))
         throw new ScenarioRequestError(
           `Request step ${stepId}: local storage ${value.key} has a number at ${value.json_pointer} that cannot be read exactly.`,

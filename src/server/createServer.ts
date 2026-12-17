@@ -35,7 +35,10 @@ import { FridaInstrumentationService } from "../application/frida/FridaInstrumen
 import { EvidenceMcpServer } from "./EvidenceMcpServer.js";
 import { catalogIdentityForToolFamilies } from "../contracts/catalog/catalogIdentity.js";
 import { parseMcpToolFamilies } from "../config/mcpToolFamilies.js";
-import { parseMcpToolCatalogProfile } from "../config/mcpToolCatalogProfile.js";
+import {
+  parseMcpToolCatalogProfile,
+  isProgressiveProfile,
+} from "../config/mcpToolCatalogProfile.js";
 import { createToolResultDelivery } from "./toolResult.js";
 import { summarizeOverBudgetEvidence } from "../application/analysisView/AnalysisViewService.js";
 import type { ToolResultDelivery } from "./ToolResultDelivery.js";
@@ -617,7 +620,8 @@ export const createServer = (
     },
   });
   registerGuidedPrompts(server, analysis, session);
-  if (catalogProfile.value === "hot-cold") server.enableProgressiveCatalog();
+  if (isProgressiveProfile(catalogProfile.value))
+    server.enableProgressiveCatalog(catalogProfile.value);
   return server;
 };
 

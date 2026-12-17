@@ -1,7 +1,29 @@
 import { parse } from "@babel/parser";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+const sharedDependencies = new Set([
+  "@bufbuild/protobuf",
+  "@xmldom/xmldom",
+  "plist",
+  "saxes",
+  "xmlbuilder",
+  "xmlchars",
+  "semver",
+  "stream-json",
+  "stream-chain",
+  "lossless-json",
+  "diff",
+]);
+
+const mcpDependencies = new Set([
+  "@msgpack/msgpack",
+  "entities",
+  "parse5",
+  "smol-toml",
+  "yaml",
+]);
 
 export const bundleRuntime = async (root) => {
   const compiledRoot = resolve(root, "dist");
@@ -38,9 +60,17 @@ export const bundleRuntime = async (root) => {
       ),
       platform: "node",
       treeshake: directory === "mcp",
-      external: (source) =>
-        isMetadataModule(source) ||
-        (!source.startsWith(".") && !isAbsolute(source)),
+      external: (source) => {
+        if (isMetadataModule(source)) return true;
+        if (source.startsWith(".") || isAbsolute(source)) return false;
+        const parts = source.split("/");
+        const name = source.startsWith("@")
+          ? parts.slice(0, 2).join("/")
+          : parts[0];
+        if (directory === "cli-runtime" && name === "zod") return false;
+        if (directory === "mcp" && mcpDependencies.has(name)) return false;
+        return !sharedDependencies.has(name);
+      },
       plugins: [
         {
           name: "preserve-compiled-module-locations",
@@ -115,14 +145,20 @@ export const bundleRuntime = async (root) => {
                 const path = relative(compiledRoot, chunk.facadeModuleId);
                 return `${path.replace(/\.js$/u, "").split(sep).join("__")}-[hash].js`;
               },
-        paths: (id) =>
-          isMetadataModule(id) ? `../${relative(compiledRoot, id)}` : id,
+        paths: (id) => {
+          if (id === "@zip.js/zip.js") return "./zip.cjs";
+          return isMetadataModule(id) ? "../" + relative(compiledRoot, id) : id;
+        },
         minifyInternalExports: directory === "mcp",
         codeSplitting: true,
         strictExecutionOrder: true,
         minify: false,
         sourcemap: false,
       });
+      await writeFile(
+        join(compiledRoot, directory, "zip.cjs"),
+        'module.exports = require("@zip.js/zip.js");\n',
+      );
     } finally {
       await bundle.close();
     }

@@ -284,7 +284,11 @@ const evidenceIdIssue = (
   keys?: JsonKeyEncoder,
 ) => {
   const { evidence_id: evidenceId, ...withoutId } = record;
-  if (computeEvidenceId(withoutId, keys) === evidenceId) return undefined;
+  if (
+    computeEvidenceId(evidenceSemanticContent(withoutId), undefined, keys) ===
+    evidenceId
+  )
+    return undefined;
   return {
     code: "custom" as const,
     path: ["evidence_id"],
@@ -515,10 +519,10 @@ export const evidenceSemanticContent = (
 });
 
 const computeEvidenceId = (
-  evidence: EvidenceWithoutId,
+  semantic: Record<string, JsonValue>,
+  counted?: { bytes: number },
   keys?: JsonKeyEncoder,
-): string =>
-  `ev_${digestCanonicalValue(evidenceSemanticContent(evidence), "Evidence", keys)}`;
+): string => `ev_${digestCanonicalValue(semantic, "Evidence", keys, counted)}`;
 
 export const parseEvidence = (input: unknown): Evidence => {
   const immutable =
@@ -704,6 +708,26 @@ export interface EvidenceCreationOptions {
   readonly callerTarget?: BinaryTarget | null | undefined;
 }
 
+const rememberEvidenceSize = (
+  evidence: Evidence,
+  semantic: Record<string, JsonValue>,
+  bytes: number,
+): void => {
+  const stored: Record<string, JsonValue> = { ...evidence };
+  const hashed: Record<string, JsonValue> = {};
+  for (const [key, value] of Object.entries(semantic)) {
+    if (value === undefined) continue;
+    if (stored[key] === value) {
+      stored[key] = null;
+      hashed[key] = null;
+    } else hashed[key] = value;
+  }
+  rememberJsonValueByteLength(
+    evidence,
+    bytes + jsonValueByteLength(stored) - jsonValueByteLength(hashed),
+  );
+};
+
 export const createEvidence = (
   target: EvidenceSubjectInput,
   provider: EvidenceProvider,
@@ -716,13 +740,17 @@ export const createEvidence = (
     observation,
     options?.callerTarget,
   );
+  const counted =
+    sharedResult || options?.immutable === true ? { bytes: 0 } : undefined;
+  const semantic = evidenceSemanticContent(normalized);
   const evidence = {
     ...normalized,
-    evidence_id: computeEvidenceId(normalized),
+    evidence_id: computeEvidenceId(semantic, counted),
   };
-  if (sharedResult || options?.immutable === true) {
+  if (counted !== undefined) {
     freezeOwnedJsonTreeSnapshot(evidence);
     immutableEvidenceSnapshots.set(evidence, evidence);
+    rememberEvidenceSize(evidence, semantic, counted.bytes);
   }
   return evidence;
 };
@@ -749,17 +777,7 @@ export function* createImmutableEvidenceSteps(
     ...normalized,
     evidence_id: `ev_${digest}`,
   });
-  const semanticEnvelope = { bytes: 0 };
-  yield* canonicalJsonDigestSteps(
-    { ...semantic, normalized_result: null },
-    semanticEnvelope,
-  );
-  rememberJsonValueByteLength(
-    evidence,
-    jsonValueByteLength({ ...evidence, normalized_result: null }) +
-      counted.bytes -
-      semanticEnvelope.bytes,
-  );
+  rememberEvidenceSize(evidence, semantic, counted.bytes);
   return evidence;
 }
 
