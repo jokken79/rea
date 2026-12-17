@@ -21,6 +21,7 @@ import { byteToHex } from "../../kernel/byteToHex.js";
 import { truncatedInput } from "../../domain/parseFailure.js";
 import {
   OPUS_HEAD,
+  riffChunkHeader,
   VK_PIPELINE_CACHE_HEADER_SIZE,
   VK_PIPELINE_CACHE_HEADER_VERSION_ONE,
   WAVE_FORMAT_XMA2,
@@ -152,9 +153,11 @@ const readOggPage = async (
 const opusIndexedRouting = (
   packet: Buffer,
   packetOffset: number,
-  channelCount: number,
-  mappingFamily: number,
+  channels: Pick<OggOpusMetadata, "channel_count" | "mapping_family">,
+  limitations: string[],
 ): Pick<OggOpusMetadata, "channel_mapping_table"> => {
+  const { channel_count: channelCount, mapping_family: mappingFamily } =
+    channels;
   if (mappingFamily !== 1 && mappingFamily !== 2 && mappingFamily !== 255)
     return {};
   const mapStart = OPUS_HEAD_BYTES + 2;
@@ -165,11 +168,29 @@ const opusIndexedRouting = (
       "the OpusHead packet ends before its channel mapping table is complete",
       packetOffset + packet.length,
     );
+  const streams = packet[OPUS_HEAD_BYTES]!;
+  const coupled = packet[OPUS_HEAD_BYTES + 1]!;
+  const decoded = streams + coupled;
+  const indices = [...packet.subarray(mapStart, mapEnd)];
+  // RFC 7845 §5.1.1. Keep the declared table even when it cannot route audio.
+  if (streams === 0 || coupled > streams || decoded > 255)
+    limitations.push(
+      `OpusHead declares invalid stream counts (${String(streams)} streams, ${String(coupled)} coupled). Channel routing is unreliable.`,
+    );
+  else {
+    const invalid = indices.findIndex(
+      (index) => index !== 255 && index >= decoded,
+    );
+    if (invalid >= 0)
+      limitations.push(
+        `OpusHead output_channel_map[${String(invalid)}] is ${String(indices[invalid])}. Expected an index below ${String(decoded)} or 255 for silence.`,
+      );
+  }
   return {
     channel_mapping_table: {
-      stream_count: packet[OPUS_HEAD_BYTES]!,
-      coupled_stream_count: packet[OPUS_HEAD_BYTES + 1]!,
-      output_channel_map: [...packet.subarray(mapStart, mapEnd)],
+      stream_count: streams,
+      coupled_stream_count: coupled,
+      output_channel_map: indices,
     },
   };
 };
@@ -361,11 +382,16 @@ export const oggOpusLayout = async (
     );
 
   const head = new BinaryReader(headPacket, true, "ogg-opus");
-  const channelCount = head.u8(9);
+  const channels = { channel_count: head.u8(9), mapping_family: head.u8(18) };
   const preSkip = head.u16(10);
   const inputSampleRate = head.u32(12);
   const outputGain = head.i16(16);
-  const mappingFamily = head.u8(18);
+  const routing = opusIndexedRouting(
+    headPacket,
+    headPage.packetOffset,
+    channels,
+    limitations,
+  );
 
   let vendor: string | null = null;
   if (tagsComplete) {
@@ -439,17 +465,11 @@ export const oggOpusLayout = async (
       kind: "ogg-opus",
       serials,
       page_sequences: pageSequences,
-      channel_count: channelCount,
+      ...channels,
       pre_skip: preSkip,
       input_sample_rate: inputSampleRate,
       output_gain: outputGain,
-      mapping_family: mappingFamily,
-      ...opusIndexedRouting(
-        headPacket,
-        headPage.packetOffset,
-        channelCount,
-        mappingFamily,
-      ),
+      ...routing,
       vendor,
       pages_read: serials.length,
       extent_check: extent,
@@ -521,6 +541,7 @@ export const riffXma2Layout = async (
   const containerEnd = Math.min(fileSize, declaredEnd);
   const chunks: RiffXma2Metadata["chunks"] = [];
   const regions: MediaAssetRegion[] = [];
+  let fmt: RiffXma2Metadata["chunks"][number] | undefined;
   let laterFmt = 0;
   let at = 12;
   let incompleteFraming = false;
@@ -532,13 +553,15 @@ export const riffXma2Layout = async (
       incompleteFraming = true;
       break;
     }
-    const id = headerBytes.toString("latin1", 0, 4);
-    const size = new BinaryReader(headerBytes, true, "riff-xma2").u32(4);
-    const dataAt = at + 8;
-    const payloadEnd = dataAt + size;
-    const alignedEnd = payloadEnd + (size & 1);
-    if (chunks.length > 0 && id === "fmt ") laterFmt++;
-    chunks.push({ id, offset: dataAt, length: size });
+    const { chunk, payloadEnd, alignedEnd } = riffChunkHeader(headerBytes, at);
+    const { id, length: size, offset: dataAt } = chunk;
+    if (id === "data" && fmt === undefined)
+      throw malformed("riff-xma2", "WAVE data precedes fmt", at);
+    if (id === "fmt ") {
+      if (fmt === undefined) fmt = chunk;
+      else laterFmt++;
+    }
+    chunks.push(chunk);
     if (payloadEnd > containerEnd) {
       incompleteFraming = true;
       limitations.push(
@@ -565,9 +588,8 @@ export const riffXma2Layout = async (
     );
   }
 
-  const fmt = chunks[0];
-  if (fmt?.id !== "fmt ")
-    throw malformed("riff-xma2", "the first WAVE chunk is not fmt", 12);
+  if (fmt === undefined)
+    throw malformed("riff-xma2", "WAVE fmt chunk is missing", at);
   if (laterFmt > 0)
     limitations.push(
       `${String(laterFmt)} further fmt chunk(s) follow the first; only the first was interpreted.`,

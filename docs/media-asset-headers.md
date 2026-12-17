@@ -17,7 +17,7 @@ Detection reads the bytes, so the file name does not matter:
 | `vulkan-pipeline-cache` | `headerSize` 32 and `VK_PIPELINE_CACHE_HEADER_VERSION_ONE` | Vulkan pipeline cache VersionOne header      |
 
 Each signature needs only the bytes that carry it: the RIFF claim stops at the
-fmt tag (22 bytes), Bink at the revision letter (4 bytes) and Vulkan at the
+fmt tag (22 bytes when fmt comes first), Bink at the revision letter (4 bytes) and Vulkan at the
 size and version words (8 bytes). A file cut off after its signature is
 recognized, and inspection refuses it as truncated with the bytes it needs.
 
@@ -30,7 +30,10 @@ recognized, and inspection refuses it as truncated with the bytes it needs.
   sample rate, output gain and mapping family. For families 1, 2 and 255,
   `channel_mapping_table` contains the declared stream count, coupled
   stream count and one index per output channel, in file order. Repeated
-  indices and the silence value 255 are preserved. Family 0 has no stored
+  indices and the silence value 255 are preserved. If stream counts are
+  inconsistent or an index points outside the decoded channels, inspection
+  keeps the table and reports a limitation. Complete byte coverage does
+  not imply valid routing. Family 0 has no stored
   table. Family 3 uses a demixing matrix and is not interpreted as an
   index map. A short indexed table is reported as a malformed OpusHead
   even when another packet follows it on the same page. The reader also
@@ -50,8 +53,10 @@ recognized, and inspection refuses it as truncated with the bytes it needs.
   OpusTags and starts another packet are reported as limitations.
 - **RIFF/XMA2**: the RIFF declared size, each chunk id/offset/length inside
   the form, and the `fmt ` tag 0x166 fields (channels, rate, block align,
-  bits). The fmt chunk is the first chunk, which recognition requires; a
-  later fmt chunk is noted and not interpreted. `fmt_extra_bytes` (cbSize) is
+  bits). Recognition follows top-level chunk sizes and word padding past
+  leading chunks such as `JUNK`. The first fmt tag must be visible in the
+  inspected prefix, inside the declared form and before data. Later fmt
+  chunks are noted and skipped. `fmt_extra_bytes` (cbSize) is
   null when the fmt chunk is too short to hold it. When the fmt holds the
   52-byte XMA2WAVEFORMATEX, the root also reports stream count,
   channel mask, samples encoded, block and loop fields. Chunk headers and
