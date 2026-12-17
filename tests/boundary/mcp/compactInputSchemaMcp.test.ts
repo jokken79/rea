@@ -272,7 +272,7 @@ it("states dependency keywords as prose in the listed tool description", async (
     "When schema_scope is selected_table, also provide table.",
   );
   expect(compactSqlite?.description).toContain(
-    "When row_limit is provided, also provide table.",
+    "When row_limit or columns or row_offset is provided, also provide table.",
   );
   expect(JSON.stringify(compactSqlite?.inputSchema)).not.toContain(
     "also provide",

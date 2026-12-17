@@ -373,13 +373,11 @@ describe("product-union factoring and safe-integer bounds", () => {
         ],
       },
       collapsed: {
-        oneOf: [
-          ...["fast", "deep"].map((mode) => ({
-            type: "object",
-            properties: { mode: { const: mode }, limit: { type: "integer" } },
-            required: ["mode"],
-          })),
-        ],
+        oneOf: ["fast", "deep"].map((mode) => ({
+          type: "object",
+          properties: { mode: { const: mode }, limit: { type: "integer" } },
+          required: ["mode"],
+        })),
       },
     });
     expect(schema.properties).toEqual({
@@ -463,4 +461,17 @@ describe("product-union factoring and safe-integer bounds", () => {
       bounded: { type: "integer", minimum: 1, maximum: 100 },
     });
   });
+});
+
+it("combines only identical sets of companion fields in discovery guidance", () => {
+  const fields = Object.fromEntries(
+    ["x", "y", "z", "a", "b"].map((key) => [key, { type: "integer" }]),
+  );
+  const projection = project(fields, {
+    dependentRequired: { x: ["a", "b"], y: ["a"], z: ["a", "b"] },
+  });
+  expect(projection.guidance).toEqual([
+    "When x or z is provided, also provide a and b.",
+    "When y is provided, also provide a.",
+  ]);
 });

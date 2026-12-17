@@ -174,10 +174,10 @@ export class ProgressiveToolCatalog {
             ? "No matches. Change keywords or omit query to browse."
             : "Page exhausted. Restart at offset 0 or use an earlier offset."
           : preview
-            ? "Resubmit exact names without mode or load to get schemas."
+            ? "For schemas send exact names only."
             : input.mode === "activate"
-              ? "Refresh tools/list before calling loaded tools."
-              : `Call the returned tool by its original name using input_schema. ${DISCOVERY_REFRESH_GUIDANCE}`,
+              ? "Refresh tools/list before calling."
+              : `Call the returned tool using input_schema. ${DISCOVERY_REFRESH_GUIDANCE}`,
     };
     const payload = ownedJsonObjectSchema.parse(result);
     const delivery = this.delivery();

@@ -41,12 +41,21 @@ export const dependencyGuidance = (
     : isRecord(schema.dependencies)
       ? schema.dependencies
       : {};
-  return Object.entries(dependencies).flatMap(([property, partners]) =>
-    isStringList(partners) && partners.length > 0
-      ? [
-          `When ${property} is provided, also provide ${partners.join(" and ")}.`,
-        ]
-      : [],
+  const groups = new Map<
+    string,
+    { triggers: string[]; required: readonly string[] }
+  >();
+  for (const [property, partners] of Object.entries(dependencies)) {
+    if (!isStringList(partners) || partners.length === 0) continue;
+    const key = JSON.stringify(partners);
+    const group = groups.get(key) ?? { triggers: [], required: partners };
+    group.triggers.push(property);
+    groups.set(key, group);
+  }
+  return Array.from(
+    groups.values(),
+    ({ triggers, required }) =>
+      `When ${triggers.join(" or ")} is provided, also provide ${required.join(" and ")}.`,
   );
 };
 

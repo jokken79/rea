@@ -100,11 +100,11 @@ const outputSchema = z.strictObject({
 });
 
 export const DISCOVERY_REFRESH_GUIDANCE =
-  "Cached list? Refresh tools/list or reconnect with REA_MCP_TOOL_CATALOG_PROFILE=full.";
+  "Refresh stale tools/list or reconnect with REA_MCP_TOOL_CATALOG_PROFILE=full.";
 
 export const DISCOVER_TOOLS = {
   name: "discover_tools",
-  description: `Keywords or exact names. Load schemas per connection by default. load=false: descriptions only. preview: names only. activate: load, return names. No execution authority. ${DISCOVERY_REFRESH_GUIDANCE}`,
+  description: `Keywords or exact names. Default: load schemas here. load=false: descriptions. preview: names. activate: load names. No execution authority. ${DISCOVERY_REFRESH_GUIDANCE}`,
   inputSchema,
   outputSchema,
   annotations: {
